@@ -294,8 +294,10 @@ export function waitListView(app, { onAction }) {
       : h('ul', { class: 'waitlist' }, items.map((item) => h('li', {},
           h('span', { class: 'grow' }, item.text ?? ingredients.get(item.ingredientId)?.name ?? item.ingredientId),
           item.note && h('small', {}, item.note),
-          h('button', { onClick: () => onAction('removeWait', item.id) }, 'Remove'),
+          app.can.canRemoveWaitList && h('button', { onClick: () => onAction('removeWait', item.id) }, 'Remove'),
         ))),
+    items.length > 0 && !app.can.canRemoveWaitList && h('p', { class: 'hint' },
+      'Items can be removed once shopping is completed. Anything ticked on the list comes off by itself.'),
   );
 }
 

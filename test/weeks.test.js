@@ -141,7 +141,7 @@ describe('planning a recipe again (FR-MENU-2, FR-MENU-5)', () => {
   });
 
   it('gives one answer whatever order the phones\' changes arrive in', () => {
-    const opArb = fc.record({ dev: fc.nat(2), what: fc.constantFrom('plan', 'unplan', 'cook', 'carry', 'sync'), n: fc.integer({ min: 1, max: 4 }) });
+    const opArb = fc.record({ dev: fc.nat(2), what: fc.constantFrom('plan', 'unplan', 'cook', 'carry', 'close', 'sync'), n: fc.integer({ min: 1, max: 4 }) });
     fc.assert(fc.property(fc.array(opArb, { minLength: 1, maxLength: 25 }), fc.nat(), (ops, seed) => {
       const devs = [0, 1, 2].map((i) => createDevice(`d${i}`));
       const all = [];
@@ -152,11 +152,69 @@ describe('planning a recipe again (FR-MENU-2, FR-MENU-5)', () => {
         else if (what === 'plan') all.push(d.emit('menu.selection', { recipeId: 'r', present: true, servings: n, plannedFor: shopId }));
         else if (what === 'unplan') all.push(d.emit('menu.selection', { recipeId: 'r', present: false }));
         else if (what === 'cook') all.push(d.emit('menu.cooked', { recipeId: 'r', cooked: true }));
+        else if (what === 'close') all.push(d.emit('shop.closed', { shopId, closed: true }, 'open'));
         else all.push(d.emit('menu.carried', { recipeId: 'r', shopId, carried: true }));
       }
       const answer = (events) => { const s = selections(events).get('r'); return s ? [s.status, s.servings, s.plannedFor] : null; };
       expect(answer(shuffle(all, seed))).toEqual(answer(all));
     }), { numRuns: 500 });
+  });
+});
+
+describe('a cooked meal leaves the menu by itself (FR-MENU-2)', () => {
+  /** Plan laksa, shop for it, and cook it during the week. */
+  async function cookedLaksa() {
+    const h = await household();
+    h.app.planRecipe('laksa', 4);
+    h.settle();
+    await h.app.closeShop();
+    h.app.markCooked('laksa');
+    return h;
+  }
+
+  it('stays, as cooked, for the rest of the week, then goes when the next shop is finished', async () => {
+    const h = await cookedLaksa();
+    expect(h.status('laksa')).toBe(COOKED);         // not gone from under the finger that marked it
+    h.settle();
+    await h.app.closeShop();
+    expect(h.status('laksa')).toBeUndefined();
+  });
+
+  it('one that was not cooked does not go', async () => {
+    const h = await household();
+    h.app.planRecipe('laksa', 4);
+    for (let week = 0; week < 3; week++) { h.settle(); await h.app.closeShop(); }
+    expect(h.status('laksa')).toBe(FLAGGED);
+  });
+
+  it('is counted in the week it was chosen for, not again at the next shop (FR-REC-3, FR-HIST-1)', async () => {
+    const h = await cookedLaksa();
+    h.app.planRecipe('spaghetti', 4);
+    h.settle();
+    await h.app.closeShop();
+    const trips = h.app.store.events.filter((e) => e.type === 'shop.closed').map((e) => e.payload.selections);
+    expect(trips).toEqual([['laksa'], ['spaghetti']]);
+  });
+
+  it('planned again after it has gone, it is a fresh plan', async () => {
+    const h = await cookedLaksa();
+    h.settle();
+    await h.app.closeShop();
+    h.app.planRecipe('laksa', 4);
+    expect(h.status('laksa')).toBe(PLANNED);
+    expect(h.lineFor('Noodles')).toBeTruthy();
+  });
+});
+
+describe('the Wait List while shopping (§5.9)', () => {
+  it('can be added to but not removed from, and the app knows it', async () => {
+    const h = await household();
+    h.app.addWaitListText('bin bags');
+    expect(h.app.can.canRemoveWaitList).toBe(true);
+    h.settle();
+    expect(h.app.can).toMatchObject({ canAddWaitList: true, canRemoveWaitList: false });
+    await h.app.closeShop();
+    expect(h.app.can.canRemoveWaitList).toBe(true);
   });
 });
 

@@ -84,12 +84,22 @@ export const local = {
   },
 };
 
-/** This device's identity: random, persistent, not tied to the login. §5.2. */
-export function deviceIdentity() {
-  let id = local.get('deviceId');
+/**
+ * This device's identity: random, persistent, not tied to the login. §5.2.
+ *
+ * Its file in the folder is named for this id and replaced whole with what is
+ * remembered here. So when the browser has lost that memory, the id goes with
+ * it: a new one leaves the old file as it was, to be read back like any other
+ * phone's, where keeping it would overwrite the file with next to nothing.
+ *
+ * @param {boolean} remembers  whether any events were found saved here
+ * @param {boolean} canSave    false when nothing can be: an id for this session only
+ */
+export function deviceIdentity({ remembers, canSave = true }) {
+  let id = canSave && remembers ? local.get('deviceId') : null;
   if (!id) {
     id = 'd' + Math.random().toString(36).slice(2, 8);
-    local.set('deviceId', id);
+    if (canSave) local.set('deviceId', id);
   }
   return { id, nickname: local.get('nickname', id) };
 }

@@ -17,14 +17,33 @@ const AUTHORITY = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
 // with the rest. Files.ReadWrite reaches only files the signer owns, so
 // everyone but the owner could not open it. The app itself only ever touches
 // the one folder (data/onedrive.js); the earlier app asks for the same.
-const SCOPES = 'Files.ReadWrite.All offline_access User.Read';
+// openid and profile say which account signed in, to go straight back to it.
+const SCOPES = 'openid profile Files.ReadWrite.All offline_access User.Read';
 // What a sign-in from before 0.7.0 was granted, and so what its refresh may ask for.
 const OLD_SCOPES = 'Files.ReadWrite offline_access User.Read';
 const KEY = 'fridgelist.auth';
+// Microsoft's ways of saying that only the person can put this right.
+const NEEDS_PERSON = ['invalid_grant', 'interaction_required', 'login_required', 'consent_required'];
+
+/**
+ * Microsoft has ended the sign-in. It does so a day after each one, for any app
+ * that is only a web page, however much it is used.
+ */
+export class SignInNeeded extends Error {
+  constructor() { super('Microsoft has signed this phone out'); }
+}
 
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
 const save = (t) => { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private window */ } };
 const forget = () => { try { localStorage.removeItem(KEY); } catch { /* ignore */ } };
+
+/** The account an id token is for. Only a hint for the next sign-in, so not verified. */
+function accountOf(idToken) {
+  try {
+    const bytes = Uint8Array.from(atob(idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)).preferred_username ?? null;
+  } catch { return null; }
+}
 
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -39,6 +58,7 @@ const randomVerifier = () => b64url(crypto.getRandomValues(new Uint8Array(48)));
 export function createAuth({ clientId, redirectUri = location.origin + location.pathname, limitMs = 20000 }) {
   let tokens = load();
   let refreshing = null;          // one refresh at a time, shared by every caller
+  let signedOut = false;          // Microsoft has said so; asking again will not help
 
   async function exchange(body) {
     const t = await withLimit('Microsoft sign-in', limitMs, async (signal) => {
@@ -47,12 +67,21 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ client_id: clientId, ...body }),
       });
-      if (!res.ok) throw new Error(`sign-in failed (${res.status}): ${await res.text()}`);
-      return res.json();
+      if (res.ok) return res.json();
+      const text = await res.text();
+      let code = null;
+      try { code = JSON.parse(text).error; } catch { /* not one of Microsoft's answers */ }
+      if (body.grant_type === 'refresh_token' && NEEDS_PERSON.includes(code)) {
+        signedOut = true;
+        throw new SignInNeeded();
+      }
+      throw new Error(`sign-in failed (${res.status}): ${text}`);
     });
+    signedOut = false;
     // A refresh keeps asking for what was granted: asking for more than that
     // would fail until the person signs in again and agrees to it.
-    tokens = { ...t, requested: body.scope ?? tokens?.requested ?? OLD_SCOPES, expiresAt: Date.now() + (t.expires_in - 120) * 1000 };
+    tokens = { ...t, requested: body.scope ?? tokens?.requested ?? OLD_SCOPES, account: accountOf(t.id_token) ?? tokens?.account ?? null,
+      expiresAt: Date.now() + (t.expires_in - 120) * 1000 };
     save(tokens);
     return tokens;
   }
@@ -63,16 +92,23 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
     /** Signed in before shared folders were supported: sign in again to reach one. */
     get needsSharedAccess() { return !!tokens?.refresh_token && !(tokens.requested ?? OLD_SCOPES).includes('Files.ReadWrite.All'); },
 
-    /** Send the browser to Microsoft. Returns to `redirectUri` with a code. */
+    /** Signed out by Microsoft: nothing will sync until the person signs in again. */
+    get signInNeeded() { return signedOut; },
+
+    /**
+     * Send the browser to Microsoft. Returns to `redirectUri` with a code —
+     * usually at once, when signing in again to the same account.
+     */
     async signIn() {
       const verifier = randomVerifier();
       sessionStorage.setItem('fridgelist.pkce', verifier);
       const params = new URLSearchParams({
         client_id: clientId, response_type: 'code', redirect_uri: redirectUri,
         scope: SCOPES, code_challenge: await challengeFor(verifier), code_challenge_method: 'S256',
-        // Always ask which account: a phone already signed in to one Microsoft
-        // account (a child's own, say) must be able to choose.
-        prompt: 'select_account',
+        // The first time, always ask which account: a phone already signed in
+        // to one Microsoft account (a child's own, say) must be able to choose.
+        // After that, go back to the one chosen. Disconnecting forgets it.
+        ...(tokens?.account ? { login_hint: tokens.account } : { prompt: 'select_account' }),
       });
       location.assign(`${AUTHORITY}/authorize?${params}`);
     },
@@ -97,11 +133,12 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
 
     /**
      * A current access token, refreshing silently when it has expired.
-     * In practice nobody signs in twice.
+     * Fails with SignInNeeded once Microsoft ends the sign-in.
      */
     async getToken() {
       if (!tokens?.refresh_token) throw new Error('not signed in');
       if (Date.now() < (tokens.expiresAt ?? 0)) return tokens.access_token;
+      if (signedOut) throw new SignInNeeded();
       refreshing ??= exchange({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, scope: tokens.requested ?? OLD_SCOPES })
         .finally(() => { refreshing = null; });
       return (await refreshing).access_token;

@@ -10,7 +10,7 @@ import { createStore } from '../core/store.js';
 import { doubleTicked, openWaitList } from '../core/merge.js';
 import { currentShop, nextShopId, permissions, explainRefusal } from '../core/shop.js';
 import { cookHistory } from '../core/library.js';
-import { selections, carryOverTransitions } from '../core/carryover.js';
+import { selections, carryOverTransitions, COOKED } from '../core/carryover.js';
 import { generate, freeTextId } from '../core/generate.js';
 import { createDevice } from '../core/events.js';
 import { createMemoryStorage } from '../data/storage.js';
@@ -45,7 +45,6 @@ export function readConfig() {
 }
 
 export async function createApp({ storage } = {}) {
-  const identity = deviceIdentity();
   const config = readConfig();
 
   // Storage is chosen here and nowhere else: nothing above this line knows
@@ -71,7 +70,9 @@ export async function createApp({ storage } = {}) {
   }
   storage = storage ?? createMemoryStorage();
   const persisted = await openLocal();
-  const store = createStore(await persisted.all());
+  const remembered = await persisted.all();
+  const identity = deviceIdentity({ remembers: remembered.length > 0, canSave: !persisted.isMemoryOnly });
+  const store = createStore(remembered);
   const device = createDevice(identity.id);
   device.observe(store.events);
 
@@ -92,9 +93,10 @@ export async function createApp({ storage } = {}) {
 
   // Everything that reaches local state is saved on this device as it arrives,
   // so a closed tab loses nothing and the next open is instant (§7.1).
+  let saved = Promise.resolve();       // settles when everything so far is saved
   const sync = createSync({
     storage, store, deviceId: identity.id,
-    persist: (events) => { persisted.put(events).catch(() => {}); },
+    persist: (events) => { saved = Promise.allSettled([saved, persisted.put(events)]); },
   });
   const presence = createPresence({ storage, deviceId: identity.id, nickname: identity.nickname });
 
@@ -133,6 +135,8 @@ export async function createApp({ storage } = {}) {
     get history() { return cookHistory(store.events); },
     get roster() { return roster; },
     get staleness() { return staleness(sync.status(), roster); },
+    /** Microsoft has ended this phone's sign-in: nothing syncs until the person signs in again. */
+    get signInNeeded() { return !!auth?.signInNeeded; },
     why: (action) => explainRefusal(store.events, action),
 
     /** The generated list for the current shop, derived — never stored (§5.5). */
@@ -241,7 +245,10 @@ export async function createApp({ storage } = {}) {
      */
     async closeShop() {
       const { id } = currentShop(store.events);
-      const chosen = [...selections(store.events).values()].map((s) => s.recipeId);
+      // This week's menu. A meal cooked from last week's is still showing, but
+      // it was counted then (FR-HIST-1).
+      const chosen = [...selections(store.events).values()]
+        .filter((s) => s.status !== COOKED || s.plannedFor === id).map((s) => s.recipeId);
       const ev = me().emit('shop.closed', {
         shopId: id, closed: true, nextShopId: nextShopId(id),
         selections: chosen, closedAt: new Date().toISOString(),
@@ -301,21 +308,27 @@ export async function createApp({ storage } = {}) {
     /** Poll fast while shopping, lazily otherwise (§7.3). */
     start(onTick = () => {}) {
       let running = false;
-      loop = async () => {
+      const run = async () => {
         if (running) { clearTimeout(timer); timer = setTimeout(loop, 400); return; }   // one at a time
         running = true;
         clearTimeout(timer);
         try { await app.refresh(); } catch { /* status() reports it */ }
         running = false;
+        if (loop !== run) return;           // stopped meanwhile
         // A screen that fails to draw must not stop syncing: the next change
         // that arrives may be the one that lets it draw.
         try { onTick(); } catch (err) { console.error(err); }
         timer = setTimeout(loop, sync.intervalMs());
       };
+      loop = run;
       loop();
     },
 
-    stop() { clearTimeout(timer); timer = null; loop = null; },
+    /** Stop syncing. Settles when everything is saved and nothing is still being sent. */
+    async stop() {
+      clearTimeout(timer); timer = null; loop = null;
+      await Promise.all([saved, sync.stop()]);
+    },
 
     setNickname(name) {
       local.set('nickname', name);

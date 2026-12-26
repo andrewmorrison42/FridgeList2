@@ -184,7 +184,15 @@ database, no scheduled job and nothing to keep alive.
 A single shared Microsoft account, signed in on each device using the
 authorisation code flow with PKCE — the only flow appropriate for a public
 client with no secret. Scope: `Files.ReadWrite`, `offline_access`, `User.Read`.
-Refresh is silent, so in practice nobody signs in twice.
+Refresh is silent, but only for a day.
+
+> **Corrected in 0.7.6.** This said that nobody signs in twice. Microsoft ends
+> the sign-in of any app that is only a web page 24 hours after it was made,
+> however much it is used, and that cannot be changed. The phone then says so on
+> every screen, with a **Sign in again** button; changes are kept and sent
+> afterwards. The account is remembered (`login_hint`), so Microsoft usually
+> sends the person straight back. A phone is only called signed out when
+> Microsoft says so, never for want of signal.
 
 Implemented directly in `src/data/auth.js` rather than with MSAL, which an
 earlier draft of this document specified. The flow is about seventy lines of a
@@ -261,6 +269,17 @@ purely so the reconcile report can say who ticked what (FR-SYNC-4.2).
 
 If `localStorage` is cleared the device becomes a new device. This is harmless:
 its old events survive in its old file and still merge correctly.
+
+**An id never outlives the memory that goes with it** (0.7.6). A device's file is
+replaced whole with what the device remembers. If the browser has lost the saved
+events but kept the id, going on with that id would overwrite the file with next
+to nothing, and hand out the same event ids again. So it takes a new one, and
+the old file is read back like any other phone's (`deviceIdentity`).
+
+**One tab at a time** (0.7.6, `src/ui/turn.js`). Two tabs of the app on one phone
+are one device, and would do the same damage. The tab opened last has the turn;
+any other stops, saves, and offers **Use this one**. A tab the phone has put to
+sleep cannot let go, so after half a second its turn is taken from it.
 
 ### 5.3 Causality, and why clocks are not used for ordering
 
@@ -883,6 +902,10 @@ rule of §5.5 in practice, and it is the whole fix for that defect.
   that the new planning causally follows is about the earlier time and no longer
   counts. Without this, a recipe cooked once was Cooked for good, and its
   ingredients never reached a list again.
+- **A cooked meal leaves the menu when the next shop is closed**, that is, once a
+  close causally follows the `cooked`. Until then it shows as cooked. It is in
+  the trip record of the week it was planned for, and not again after that
+  (FR-HIST-1).
 
 The **"Carried over — check before buying"** section (FR-MENU-7) is derived, not
 stored: ingredients needed *only* by `carried` selections, with no `planned`

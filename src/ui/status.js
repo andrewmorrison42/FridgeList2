@@ -21,7 +21,12 @@ export function statusBar(app, { onAction }) {
       s.others.map((r) => h('span', { class: `who ${r.stale ? 'stale' : ''}` }, r.text)),
     ),
 
-    s.warnText && h('div', { class: 'warn-text' }, s.warnText),
+    app.signInNeeded
+      ? h('div', { class: 'refusal' },
+          h('p', {}, 'Microsoft has signed this phone out, as it does about once a day. '
+            + 'Your changes are kept on this phone. Sign in again to share them and see everyone else\'s.'),
+          h('button', { class: 'primary', onClick: () => onAction('signIn') }, 'Sign in again'))
+      : s.warnText && h('div', { class: 'warn-text' }, s.warnText),
 
     h('div', { class: 'actions' },
       can.canLock && h('button', { class: 'primary', onClick: () => onAction('lock') },

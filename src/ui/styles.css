@@ -195,7 +195,6 @@ li {
 .grow { flex: 1 1 auto; min-width: 0; }
 .name, li strong { display: block; font-size: 20px; line-height: 25px; font-weight: 600; padding-top: .1em; overflow-wrap: break-word; }
 .name::first-letter { text-transform: uppercase; }
-.waitlist .for { flex: none; }
 .for { display: block; font-size: 15px; line-height: 19px; font-weight: 500; color: var(--quiet); }
 .qty { flex: none; font-size: 23px; line-height: 28px; font-weight: 800; padding-top: .2em; white-space: nowrap; }
 

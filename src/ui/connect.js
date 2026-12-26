@@ -7,6 +7,7 @@
 
 import { h } from './dom.js';
 import { pageSign, sectionChip } from './sign.js';
+import { look } from './look.js';
 import { recipesPath } from './app.js';
 import { staplesOf, featureOn, needsAttention, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
 
@@ -31,6 +32,9 @@ export function connectView(app, { onAction }) {
     ),
     h('p', { class: 'hint' },
       'The first letter goes on everything ticked with this phone, so the others can see who has what.'),
+    h('label', { class: 'check' },
+      h('input', { type: 'checkbox', checked: look.dark, onChange: (e) => onAction('dark', e.target.checked) }),
+      'Dark colours'),
     app.wake.supported
       ? h('label', { class: 'check' },
           h('input', { type: 'checkbox', checked: app.wake.wanted, onChange: (e) => onAction('keepAwake', e.target.checked) }),

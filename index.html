@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#15191c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff">
+<script>
+  // Here, before anything is drawn, so a phone set to dark does not flash
+  // white on opening. The switch is in Setup (src/ui/look.js).
+  try { if (localStorage.getItem('fridgelist.look') === '"dark"') document.documentElement.dataset.look = 'dark'; } catch {}
+</script>
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preload" href="src/ui/fonts/overpass.woff2" as="font" type="font/woff2" crossorigin>

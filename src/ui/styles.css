@@ -39,11 +39,15 @@
   /* Overpass sits a tenth of an em high in its line. Anything centred in a box
      of its own is let down by twice that at the top. */
   --settle: .2em;
-  color-scheme: light dark;
+  /* Light unless this phone is told otherwise in Setup, whatever the phone
+     itself is set to. `only`: nor may the browser darken it by itself. */
+  color-scheme: only light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+/* On screen only: paper is always white. */
+@media screen {
+  :root[data-look="dark"] {
+    color-scheme: only dark;
     --paper: #15191c; --ink: #f2f4f5; --quiet: #b0b9be; --got: #8f999e;
     --line: #343c41; --edge: #7c868b; --plate: #2a3136;
     --produce-ink: #6cc985; --meat-ink: #ff9d94; --cold-ink: #86bdf0;

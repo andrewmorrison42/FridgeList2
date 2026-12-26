@@ -144,6 +144,28 @@ const week = {
     await p.tab('Plan');
     assert.equal(await p.page.locator('.meal').count(), 0);
   },
+  'is light on a phone set to dark, until the switch in Setup says otherwise': async () => {
+    const paper = () => p.page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const [light, dark] = ['rgb(255, 255, 255)', 'rgb(21, 25, 28)'];
+    await p.page.emulateMedia({ colorScheme: 'dark' });
+    assert.equal(await paper(), light);
+    await p.button('Setup').tap();
+    await p.page.getByLabel('Dark colours').tap();
+    await p.page.waitForFunction(() => document.documentElement.dataset.look === 'dark');
+    assert.equal(await paper(), dark);
+    await p.page.reload({ waitUntil: 'commit' });
+    await p.page.locator('body').waitFor({ state: 'attached' });
+    assert.equal(await p.page.evaluate(() => document.documentElement.dataset.look), 'dark');     // from the first moment
+    await p.planning();
+    assert.equal(await paper(), dark);
+    await p.page.emulateMedia({ media: 'print' });
+    assert.equal(await paper(), light);                                                            // paper is white
+    await p.page.emulateMedia({ media: null, colorScheme: null });
+    await p.button('Setup').tap();
+    await p.page.getByLabel('Dark colours').tap();
+    await p.page.waitForFunction(() => document.documentElement.dataset.look === 'light');
+    assert.equal(await paper(), light);
+  },
   'opens with no signal, with everything still there': async () => {
     await p.waitFor('bin bags');
     await p.page.evaluate(() => navigator.serviceWorker.ready);

@@ -4,7 +4,8 @@
 // so it either gets cooked or is deliberately removed. It carries for one
 // further week only; after that the household is made to decide.
 
-import { merge } from './merge.js';
+import { merge, lwwCompare } from './merge.js';
+import { happenedBefore } from './events.js';
 
 export const PLANNED = 'planned';
 export const COOKED = 'cooked';
@@ -18,21 +19,35 @@ export const FLAGGED = 'flagged';
  * carried into — not from a stored counter. Two devices generating in draft
  * both compute the same transition, and asserting the same fact twice is
  * harmless; incrementing twice would send the entry to FLAGGED a week early.
+ *
+ * Planning a recipe again starts it afresh (FR-MENU-5's "deliberately re-plan
+ * it"): having been cooked or carried over *before* it was planned again is
+ * about the earlier time, and no longer counts. Without that, a recipe cooked
+ * once stayed Cooked for good, and its ingredients never reached the list again.
  */
 export function selections(events) {
   const state = merge(events);
   const out = new Map();
+  const plannings = new Map();         // recipeId → the planning event(s) that stand
+
+  /** Is this said about the meal as it is planned now, not about an earlier time? */
+  const stillCounts = (reg, recipeId) => reg.by.some((e) =>
+    !plannings.get(recipeId).some((planned) => happenedBefore(e, planned)));
 
   for (const [key, reg] of state) {
     const m = /^menu:([^:]+):present$/.exec(key);
     if (!m) continue;
     const [, recipeId] = m;
     if (reg.value !== true) continue;                // removed (FR-MENU-6)
-    const source = reg.by[0];
+    // Planned on two phones at once: the later shop, then the latest save — the
+    // same choice on every phone, not whichever happened to arrive first.
+    const { payload } = [...reg.by].sort((a, b) =>
+      (a.payload.plannedFor ?? '').localeCompare(b.payload.plannedFor ?? '') || lwwCompare(a, b)).at(-1);
+    plannings.set(recipeId, reg.by);
     out.set(recipeId, {
       recipeId,
-      servings: source?.payload.servings ?? 0,
-      plannedFor: source?.payload.plannedFor ?? null,
+      servings: payload.servings ?? 0,
+      plannedFor: payload.plannedFor ?? null,
       carriedInto: new Set(),
       cooked: false,
     });
@@ -41,9 +56,9 @@ export function selections(events) {
   for (const [key, reg] of state) {
     if (reg.value !== true) continue;
     const cooked = /^menu:([^:]+):cooked$/.exec(key);
-    if (cooked && out.has(cooked[1])) out.get(cooked[1]).cooked = true;
+    if (cooked && out.has(cooked[1]) && stillCounts(reg, cooked[1])) out.get(cooked[1]).cooked = true;
     const carried = /^menu:([^:]+):carried:(.+)$/.exec(key);
-    if (carried && out.has(carried[1])) out.get(carried[1]).carriedInto.add(carried[2]);
+    if (carried && out.has(carried[1]) && stillCounts(reg, carried[1])) out.get(carried[1]).carriedInto.add(carried[2]);
   }
 
   for (const sel of out.values()) sel.status = statusOf(sel);

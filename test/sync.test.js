@@ -138,6 +138,112 @@ describe('two devices through shared storage', () => {
   });
 });
 
+/** A promise, and the function that settles it. */
+function held() {
+  let release;
+  const until = new Promise((r) => { release = r; });
+  return { until, release };
+}
+const soon = () => new Promise((r) => setTimeout(r, 0));
+
+describe('a patchy connection', () => {
+  it('a tick made while an earlier one is uploading is uploaded too', async () => {
+    const storage = createMemoryStorage();
+    const gate = held();
+    const slow = { ...storage, write: async (path, text) => { await gate.until; return storage.write(path, text); } };
+    const a = phone('d0', slow);
+    const b = phone('d1', storage);
+
+    a.tick('flour');
+    const uploading = a.sync.tick();
+    await soon();
+    a.tick('milk');                          // flour is still on its way up
+    gate.release();
+    await uploading;
+    expect(a.sync.status().unsent).toBe(1);  // milk has not gone, and it says so
+    await a.sync.tick();
+    await b.sync.tick();
+    expect(b.done('flour')).toBe(true);
+    expect(b.done('milk')).toBe(true);
+  });
+
+  it('two uploads asked for at once never land out of order', async () => {
+    // Finishing a shop asks for a sync while the regular one may be running.
+    // An older, slower upload landing last would put the shorter file back.
+    const storage = createMemoryStorage();
+    const first = held();
+    let writes = 0;
+    const slow = { ...storage, write: async (path, text) => { if (++writes === 1) await first.until; return storage.write(path, text); } };
+    const a = phone('d0', slow);
+    a.tick('flour');
+    const one = a.sync.tick();
+    await soon();
+    a.tick('milk');
+    const two = a.sync.tick();
+    await soon();
+    first.release();
+    await Promise.all([one, two]);
+    expect((await storage.read('shops/s1/log/d0.jsonl')).content.split('\n')).toHaveLength(2);
+    expect(a.sync.status().unsent).toBe(0);
+  });
+
+  it('a file that could not be fetched is fetched again, and is not called synced meanwhile', async () => {
+    const storage = createMemoryStorage();
+    let down = false;
+    const flaky = { ...storage, read: async (...args) => { if (down) throw new Error('no signal'); return storage.read(...args); } };
+    const clock = { t: 1_000_000 };
+    const a = phone('d0', storage);
+    const b = phone('d1', flaky, clock);
+    await b.sync.tick();
+    const syncedAt = b.sync.status().lastPullAt;
+
+    down = true;
+    a.tick('flour');
+    await a.sync.tick();
+    clock.t += 5000;
+    await b.sync.tick();
+    expect(b.sync.status()).toMatchObject({ healthy: false, lastPullAt: syncedAt, lastError: 'no signal' });
+
+    down = false;                            // a's file has not changed since
+    await b.sync.tick();
+    expect(b.done('flour')).toBe(true);
+    expect(b.sync.status()).toMatchObject({ healthy: true, lastPullAt: clock.t, lastError: null });
+  });
+
+  it('nothing is lost however uploads, downloads and ticks overlap and fail', async () => {
+    const stepArb = fc.record({ who: fc.nat(1), what: fc.constantFrom('tick', 'sync', 'wait'), line: fc.nat(30) });
+    await fc.assert(fc.asyncProperty(fc.array(stepArb, { maxLength: 40 }), fc.nat(), async (steps, seed) => {
+      const storage = createMemoryStorage();
+      let rand = seed + 1;
+      let patchy = true;
+      const roll = () => (rand = (Math.imul(rand, 1103515245) + 12345) & 0x7fffffff) >> 8;
+      const over = (fn) => async (...args) => {
+        for (let i = roll() % 4; i > 0; i--) await null;
+        if (patchy && roll() % 3 === 0) throw new Error('no signal');
+        const out = await fn(...args);
+        for (let i = roll() % 4; i > 0; i--) await null;
+        return out;
+      };
+      const link = { ...storage, read: over(storage.read), write: over(storage.write), delta: over(storage.delta) };
+      const phones = [phone('d0', link), phone('d1', link)];
+      const ticked = new Set();
+      const running = [];
+      for (const { who, what, line } of steps) {
+        if (what === 'tick') { phones[who].tick(`l${line}`); ticked.add(`l${line}`); }
+        else if (what === 'sync') running.push(phones[who].sync.tick());
+        else await soon();
+      }
+      await Promise.all(running);
+      patchy = false;
+      for (let i = 0; i < 2; i++) for (const p of phones) await p.sync.tick();
+      for (const p of phones) {
+        expect([...ticked].filter((l) => !p.done(l))).toEqual([]);
+        expect(p.sync.status().healthy).toBe(true);
+      }
+    }), { numRuns: 150 });
+  });
+});
+
 describe('presence and staleness (§8.2, §8.3)', () => {
   it('reports both conditions: my staleness and everyone else s', async () => {
     const clock = { t: 1_000_000 };
@@ -174,5 +280,44 @@ describe('presence and staleness (§8.2, §8.3)', () => {
     const s = staleness({ ageMs: null, unsent: 0 }, []);
     expect(s.selfStale).toBe(true);
     expect(s.selfText).toBe('not synced yet');
+  });
+});
+
+describe('local saving and upload volume (0.7.4)', () => {
+  it('saves every own event, even one that changes nothing, so no id is handed out twice', () => {
+    // A double tap: the second tick changes nothing on screen. It used to be
+    // saved only when something else changed, so a reload could reissue its id
+    // to the next event — which every other phone would then ignore.
+    const saved = [];
+    const store = createStore();
+    const device = createDevice('d0');
+    const sync = createSync({ storage: createMemoryStorage(), store, deviceId: 'd0', persist: (ev) => saved.push(...ev) });
+    const tick = () => sync.record(device.observe(store.events)
+      .emit('line.done', { shopId: 's1', ingredientId: 'milk', done: true }, 'open'));
+    tick();
+    tick();
+    expect(createDevice('d0').observe(saved).seq).toBe(2);
+  });
+
+  it('saves events read from other phones as they arrive', async () => {
+    const storage = createMemoryStorage();
+    const a = phone('d0', storage);
+    a.tick('flour');
+    await a.sync.tick();
+    const saved = [];
+    const sync = createSync({ storage, store: createStore(), deviceId: 'd1', persist: (ev) => saved.push(...ev) });
+    await sync.tick();
+    expect(saved.map((e) => e.id)).toEqual(a.store.events.map((e) => e.id));
+  });
+
+  it('a big log does not cause uploads on a tick with nothing new', async () => {
+    const storage = createMemoryStorage();
+    const a = phone('d0', storage);
+    for (let i = 0; i < 2100; i++) a.tick(`item${i % 50}`, i % 2 === 0);
+    await a.sync.tick();
+    const before = (await storage.delta(0)).cursor;
+    await a.sync.tick();
+    await a.sync.tick();
+    expect((await storage.delta(0)).cursor).toBe(before);
   });
 });

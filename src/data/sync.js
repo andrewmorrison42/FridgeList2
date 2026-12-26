@@ -6,12 +6,10 @@
 // user losing anything (FR-SYNC-6). A dead spot by the freezers costs
 // propagation delay, never data.
 
-import { compact } from '../core/merge.js';
 import { currentShop } from '../core/shop.js';
+import { isEvent } from '../core/events.js';
 import { NOT_MODIFIED } from './storage.js';
 
-const COMPACT_BYTES = 256 * 1024;
-const COMPACT_EVENTS = 2000;
 const BACKOFF_MS = [2000, 4000, 8000, 16000, 30000];
 
 /** Which file an event belongs in: shop-scoped, or the long-lived state log. */
@@ -24,9 +22,30 @@ export function pathFor(event, deviceId) {
     : `state/log/${deviceId}.jsonl`;
 }
 
-export function createSync({ storage, store, deviceId, now = () => Date.now() }) {
+/** Every event that can be read from a log, and how many lines could not be. */
+function parseLog(text) {
+  const events = [];
+  let bad = 0;
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    let e = null;
+    try { e = JSON.parse(line); } catch { /* counted below */ }
+    if (isEvent(e)) events.push(e); else bad += 1;
+  }
+  return { events, bad };
+}
+
+// `persist` saves events on this device (IndexedDB). It is called with every
+// event that arrives — this device's own and those read from the folder —
+// whether or not it changed the answer: an own event left unsaved would be
+// lost at the next reload, and its id handed out again to a different event,
+// which every other phone would then ignore.
+export function createSync({ storage, store, deviceId, now = () => Date.now(), persist = () => {} }) {
   const etags = new Map();          // path -> last etag seen
-  const snapshotSeq = new Map();    // path prefix -> n
+  // Files known to have changed and not yet read. The folder reports a change
+  // once, so one that could not be fetched has to be remembered here: it would
+  // otherwise be missing until the phone that wrote it wrote it again.
+  const toRead = new Set();
   let cursor = undefined;
   // Events emitted here, not yet confirmed up. It starts with every event this
   // device has ever made, not empty: the queue lives in memory, so anything
@@ -36,13 +55,15 @@ export function createSync({ storage, store, deviceId, now = () => Date.now() })
   // first tick of every session makes sure the folder has all of them.
   let unsent = store.events.filter((e) => e.dev === deviceId);
   let failures = 0;
-  let lastPullAt = null;
+  let lastPullAt = null;            // when this device last had everything
   let lastPushAt = null;
-  let lastError = null;
+  let pullError = null;
+  let pushError = null;
 
   /** Record a locally created event: local state first, upload afterwards. */
   function record(events) {
     const list = [].concat(events);
+    persist(list);
     store.apply(list);              // FR-SYNC-7 — the screen updates now
     unsent.push(...list);
     return list;
@@ -61,40 +82,44 @@ export function createSync({ storage, store, deviceId, now = () => Date.now() })
     const paths = new Set(unsent.map((e) => pathFor(e, deviceId)));
     if (paths.size === 0) return { pushed: 0 };
     let pushed = 0;
+    let failed = null;
     for (const path of paths) {
       const events = ownEventsFor(path);
       try {
         await storage.write(path, events.map((e) => JSON.stringify(e)).join('\n'));
-        // Only events actually written are cleared from the queue. A failed
+        // Only events actually written are cleared from the queue: not one
+        // made while this upload was on its way, which is not in it. A failed
         // write leaves them queued, and the file's previous version intact.
-        unsent = unsent.filter((e) => pathFor(e, deviceId) !== path);
+        const written = new Set(events);
+        unsent = unsent.filter((e) => !written.has(e));
         pushed += events.length;
         failures = 0;
-        lastError = null;
       } catch (err) {
         failures += 1;
-        lastError = err.message;
+        failed = err.message;
       }
     }
+    pushError = failed;
     lastPushAt = now();
     return { pushed };
   }
 
   /** Fetch what changed elsewhere and merge it. */
   async function pull() {
-    let changed;
     try {
       const d = await storage.delta(cursor);
       cursor = d.cursor;
-      changed = d.changes;
+      for (const path of d.changes) toRead.add(path);
     } catch (err) {
       failures += 1;
-      lastError = err.message;
+      pullError = err.message;
       return { applied: 0, ok: false };
     }
 
     let applied = 0;
-    for (const path of changed) {
+    let failed = null;
+    for (const path of [...toRead]) {
+      toRead.delete(path);
       // Only the phones' logs. The folder is shared with the earlier app and
       // holds its files too (recipes-data.json, shopping-list.json, backups),
       // and a snapshot duplicates a log that is rewritten alongside it.
@@ -104,39 +129,34 @@ export function createSync({ storage, store, deviceId, now = () => Date.now() })
       try {
         const got = await storage.read(path, etags.get(path));
         if (got === NOT_MODIFIED || got === null) continue;
-        etags.set(path, got.etag);
-        const events = got.content.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+        // A damaged file still gives up every line that can be read; only the
+        // damage counts as not having read it.
+        const { events, bad } = parseLog(got.content);
+        persist(events);
         if (store.apply(events)) applied += events.length;
+        if (bad > 0) throw new Error(`could not read ${bad} line${bad === 1 ? '' : 's'} of ${path}`);
+        etags.set(path, got.etag);
       } catch (err) {
-        lastError = err.message;                             // one bad file must
-        continue;                                            // not stop the rest
-      }
+        toRead.add(path);                                    // try it again next time;
+        failed = err.message;                                // one bad file must not
+      }                                                      // stop the rest
+    }
+    pullError = failed;
+    if (failed) {
+      // Some of another phone's changes are missing here, so this is not
+      // "synced", however recently the folder answered. FR-SYNC-2.
+      failures += 1;
+      return { applied, ok: false };
     }
     lastPullAt = now();
     failures = 0;
     return { applied, ok: true };
   }
 
-  /**
-   * Compaction: a log with dead events removed, written as a per-device
-   * snapshot. Never a shared file — two devices compacting at once cannot
-   * collide, and a device deletes only its own older snapshots. §7.5.
-   */
-  async function maybeCompact(path) {
-    const events = ownEventsFor(path);
-    const bytes = events.reduce((n, e) => n + JSON.stringify(e).length, 0);
-    if (bytes < COMPACT_BYTES && events.length < COMPACT_EVENTS) return false;
-
-    const kept = compact(events);
-    if (kept.length === events.length) return false;
-    const prefix = path.replace(/log\/.*$/, 'snapshot/');
-    const n = (snapshotSeq.get(prefix) ?? 0) + 1;
-    await storage.write(`${prefix}${deviceId}-${n}.json`, JSON.stringify(kept));
-    await storage.write(path, kept.map((e) => JSON.stringify(e)).join('\n'));
-    if (n > 1) await storage.remove(`${prefix}${deviceId}-${n - 1}.json`).catch(() => {});
-    snapshotSeq.set(prefix, n);
-    return true;
-  }
+  // No compaction yet. A version that wrote compacted snapshots was undone by
+  // the next upload (the store still held every event) and so ran again on
+  // every tick once a log was big enough. It comes back only together with a
+  // store that drops what it compacts. ARCHITECTURE.md §7.5.
 
   /**
    * How current is this device? FR-SYNC-2 — never present stale data
@@ -153,24 +173,35 @@ export function createSync({ storage, store, deviceId, now = () => Date.now() })
       unsentShop: unsent.filter((e) => pathFor(e, deviceId).startsWith('shops/')).length,
       lastPullAt,
       lastPushAt,
-      lastError,
+      lastError: pushError ?? pullError,
       ageMs: lastPullAt === null ? null : now() - lastPullAt,
-      // A device with a backoff pending or unsent events says so rather than
+      // A device with anything still to send or to fetch says so rather than
       // implying it is up to date.
       /** Why the last upload failed, while it is still failing. */
-      pushError: unsent.length > 0 ? lastError : null,
-      healthy: failures === 0 && unsent.length === 0,
+      pushError: unsent.length > 0 ? pushError : null,
+      healthy: unsent.length === 0 && pushError === null && pullError === null,
       retryInMs: failures === 0 ? 0 : BACKOFF_MS[Math.min(failures - 1, BACKOFF_MS.length - 1)],
     };
   }
 
-  /** One cycle. The app drives this on an interval; tests drive it directly. */
-  async function tick() {
-    const out = { ...(await pull()), ...(await push()) };
-    for (const path of new Set(store.events.filter((e) => e.dev === deviceId).map((e) => pathFor(e, deviceId)))) {
-      await maybeCompact(path);
-    }
-    return out;
+  /**
+   * One cycle. The app drives this on an interval; tests drive it directly.
+   *
+   * One at a time: each upload replaces this device's whole file, so with two
+   * on their way together the older could land last and put the shorter file
+   * back. Asked for during a cycle, another runs straight after it — one,
+   * however many ask — and covers whatever happened meanwhile.
+   */
+  let running = null;
+  let next = null;
+  function tick() {
+    const again = () => { next = null; return tick(); };
+    if (running) return (next ??= running.then(again, again));
+    running = (async () => {
+      try { return { ...(await pull()), ...(await push()) }; }
+      finally { running = null; }
+    })();
+    return running;
   }
 
   /**
@@ -181,5 +212,5 @@ export function createSync({ storage, store, deviceId, now = () => Date.now() })
     return currentShop(store.events).phase === 'open' ? 3000 : 15000;
   }
 
-  return { record, push, pull, tick, status, intervalMs, maybeCompact, pathFor };
+  return { record, push, pull, tick, status, intervalMs, pathFor };
 }

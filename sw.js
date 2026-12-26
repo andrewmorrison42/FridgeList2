@@ -5,7 +5,7 @@
 // never served from here — a cached copy of someone's shopping list is exactly
 // the "stale data presented as current" that FR-SYNC-2 forbids.
 
-const CACHE = 'fridgelist-v4';
+const CACHE = 'fridgelist-v5';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg',
   './src/ui/styles.css', './src/ui/main.js', './src/ui/app.js', './src/ui/dom.js',
@@ -15,7 +15,7 @@ const SHELL = [
   './src/core/shop.js', './src/core/library.js', './src/core/recipes-format.js',
   './src/core/recipe-text.js', './src/core/web-import.js',
   './src/data/storage.js', './src/data/sync.js', './src/data/presence.js',
-  './src/data/persist.js', './src/data/onedrive.js', './src/data/auth.js', './src/data/recipes.js',
+  './src/data/persist.js', './src/data/onedrive.js', './src/data/limit.js', './src/data/auth.js', './src/data/recipes.js',
   './src/version.js',
   // The starter recipes, for a device not yet connected to OneDrive.
   './data/recipes-data.reviewed.json',
@@ -54,8 +54,12 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(fresh)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        // Only a good copy is kept: a 404 mid-deploy must not replace the
+        // file the app needs in a dead spot.
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        }
         return res;
       })
       .catch(() => caches.match(e.request).then((r) => r ?? caches.match('./index.html'))),

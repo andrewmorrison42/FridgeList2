@@ -7,6 +7,7 @@
 // property test is watching.
 
 import { createStore } from '../core/store.js';
+import { doubleTicked, openWaitList } from '../core/merge.js';
 import { currentShop, nextShopId, permissions, explainRefusal } from '../core/shop.js';
 import { cookHistory } from '../core/library.js';
 import { selections, carryOverTransitions } from '../core/carryover.js';
@@ -89,20 +90,27 @@ export async function createApp({ storage } = {}) {
   });
   await recipes.init();
 
-  const sync = createSync({ storage, store, deviceId: identity.id });
+  // Everything that reaches local state is saved on this device as it arrives,
+  // so a closed tab loses nothing and the next open is instant (§7.1).
+  const sync = createSync({
+    storage, store, deviceId: identity.id,
+    persist: (events) => { persisted.put(events).catch(() => {}); },
+  });
   const presence = createPresence({ storage, deviceId: identity.id, nickname: identity.nickname });
-
-  // Everything that reaches local state is persisted, so a closed tab loses
-  // nothing and the next open is instant (§7.1).
-  store.subscribe(() => persisted.put(store.events).catch(() => {}));
 
   let roster = [];
   let timer = null;
 
+  /**
+   * This device, having seen everything on its screen — including what has just
+   * arrived from the others. Every action is made through this: an untick that
+   * has not "seen" the tick it undoes counts as concurrent with it, and loses.
+   */
+  const me = () => device.observe(store.events);
+
   /** Record events: local state and screen first, upload after (§7.1). */
   let loop = null;               // the sync loop, once started
   const record = (events) => {
-    device.observe(store.events);
     const out = sync.record(events);
     // Send it now rather than at the next scheduled check, which while
     // planning is a while off: "Menu is settled" should reach the others in
@@ -145,85 +153,78 @@ export async function createApp({ storage } = {}) {
     },
 
     waitList() {
-      const out = [];
-      for (const [key, reg] of store.state) {
-        const m = /^waitlist:(.+):present$/.exec(key);
-        if (m && reg.value === true) {
-          const p = reg.by[0]?.payload ?? {};
-          out.push({ id: m[1], ingredientId: p.ingredientId ?? null, text: p.text ?? null, note: p.note ?? null, qty: p.qty ?? 1 });
-        }
-      }
-      return out;
+      return openWaitList(store.state, (p) => p.ingredientId ?? freeTextId(p.text)).map(({ id, payload: p }) =>
+        ({ id, ingredientId: p.ingredientId ?? null, text: p.text ?? null, note: p.note ?? null, qty: p.qty ?? 1 }));
     },
 
     // -- actions ------------------------------------------------------------
 
     planRecipe(recipeId, servings) {
       const { id, phase } = currentShop(store.events);
-      return record(device.emit('menu.selection',
+      return record(me().emit('menu.selection',
         { recipeId, present: true, servings, plannedFor: id }, phase));
     },
 
     unplanRecipe(recipeId) {
       const { phase } = currentShop(store.events);
-      return record(device.emit('menu.selection', { recipeId, present: false }, phase));
+      return record(me().emit('menu.selection', { recipeId, present: false }, phase));
     },
 
     markCooked(recipeId, cooked = true) {
       const { phase } = currentShop(store.events);
-      return record(device.emit('menu.cooked', { recipeId, cooked }, phase));
+      return record(me().emit('menu.cooked', { recipeId, cooked }, phase));
     },
 
     addWaitList(ingredientId, note = null) {
       const { phase } = currentShop(store.events);
       const id = `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      return record(device.emit('waitlist.item', { itemId: id, ingredientId, note, present: true }, phase));
+      return record(me().emit('waitlist.item', { itemId: id, ingredientId, note, present: true }, phase));
     },
 
     /** Something not in the ingredient list — "bin bags", "birthday candles". */
     addWaitListText(text, note = null) {
       const { phase } = currentShop(store.events);
       const id = `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      return record(device.emit('waitlist.item', { itemId: id, ingredientId: null, text: text.trim(), note, present: true }, phase));
+      return record(me().emit('waitlist.item', { itemId: id, ingredientId: null, text: text.trim(), note, present: true }, phase));
     },
 
     removeWaitList(itemId) {
       const { phase } = currentShop(store.events);
-      return record(device.emit('waitlist.item', { itemId, present: false }, phase));
+      return record(me().emit('waitlist.item', { itemId, present: false }, phase));
     },
 
     /** The pantry check — draft only (FR-LIST-3). A Wait List line is fulfilled. */
     suppressLine(ingredientId) {
       const { id, phase } = currentShop(store.events);
-      const events = [device.emit('line.suppressed', { shopId: id, ingredientId, suppressed: true }, phase)];
+      const events = [me().emit('line.suppressed', { shopId: id, ingredientId, suppressed: true }, phase)];
       for (const item of this.waitList()) {
         if ((item.ingredientId ?? freeTextId(item.text)) !== ingredientId) continue;
         // "We already have it" settles the Wait List entry just as buying it
         // would; leaving it open makes it reappear on every future shop.
-        events.push(device.emit('waitlist.item', { itemId: item.id, present: false }, phase));
+        events.push(me().emit('waitlist.item', { itemId: item.id, present: false }, phase));
       }
       return record(events);
     },
 
     addLine(ingredientId) {
       const { id, phase } = currentShop(store.events);
-      return record(device.emit('line.added', { shopId: id, ingredientId, present: true }, phase));
+      return record(me().emit('line.added', { shopId: id, ingredientId, present: true }, phase));
     },
 
     setDone(ingredientId, done) {
       const { id } = currentShop(store.events);
-      return record(device.emit('line.done', { shopId: id, ingredientId, done }, 'open'));
+      return record(me().emit('line.done', { shopId: id, ingredientId, done }, 'open'));
     },
 
     dismissCarryOver(ingredientId) {
       const { id, phase } = currentShop(store.events);
-      return record(device.emit('carryover.dismissed', { shopId: id, ingredientId, dismissed: true }, phase));
+      return record(me().emit('carryover.dismissed', { shopId: id, ingredientId, dismissed: true }, phase));
     },
 
     /** Generate: carry-over transitions, then the proposal. Draft only (§5.7). */
     generateList() {
       const { id } = currentShop(store.events);
-      const transitions = carryOverTransitions(store.events, id, device);
+      const transitions = carryOverTransitions(store.events, id, me());
       if (transitions.length) record(transitions);
       return this.list();
     },
@@ -231,32 +232,42 @@ export async function createApp({ storage } = {}) {
     /** "Menu is settled" — one press locks it for everyone (§8.1). */
     lockShop() {
       const { id } = currentShop(store.events);
-      return record(device.emit('shop.locked', { shopId: id, locked: true }, 'draft'));
+      return record(me().emit('shop.locked', { shopId: id, locked: true }, 'draft'));
     },
 
-    /** "Shopping is completed" (FR-SHOP-4). Writes the trip record with it. */
+    /**
+     * "Shopping is completed" (FR-SHOP-4). Writes the trip record with it.
+     * What was bought off the Wait List follows from it (openWaitList).
+     */
     async closeShop() {
       const { id } = currentShop(store.events);
       const chosen = [...selections(store.events).values()].map((s) => s.recipeId);
-      const ev = device.emit('shop.closed', {
+      const ev = me().emit('shop.closed', {
         shopId: id, closed: true, nextShopId: nextShopId(id),
         selections: chosen, closedAt: new Date().toISOString(),
       }, 'open');
-      // Every done line from a Wait List item fulfils it (FR-LIST-7).
-      const { lines } = this.list();
-      const fulfil = [];
-      for (const line of lines) {
-        if (!store.get(`line:${id}:${line.ingredientId}:done`)) continue;
-        for (const src of line.sources) {
-          if (src.kind === 'waitlist') {
-            fulfil.push(device.emit('waitlist.item', { itemId: src.itemId, present: false }, 'open'));
-          }
-        }
-      }
-      record([ev, ...fulfil]);
+      record(ev);
       await presence.leave(id).catch(() => {});
       await sync.tick().catch(() => {});
       return ev;
+    },
+
+    /**
+     * Lines in this shop ticked independently on more than one phone — someone
+     * may have bought it twice. Informational, never a blocker. FR-SYNC-4.2.
+     * @returns {Map<ingredientId, string[]>} who ticked it, by name where known
+     */
+    boughtTwice() {
+      const { id } = currentShop(store.events);
+      const prefix = `line:${id}:`;
+      const names = new Map(roster.map((r) => [r.deviceId, r.nickname]));
+      names.set(identity.id, 'you');
+      const out = new Map();
+      for (const { key, devices } of doubleTicked(store.events)) {
+        if (!key.startsWith(prefix)) continue;
+        out.set(key.slice(prefix.length, -':done'.length), devices.map((d) => names.get(d) ?? 'another phone'));
+      }
+      return out;
     },
 
     /** What still is not done, at the point the household believes it is. FR-SYNC-4.3. */
@@ -274,7 +285,11 @@ export async function createApp({ storage } = {}) {
     },
 
     async refresh({ force = false } = {}) {
-      await Promise.all([sync.tick(), recipes.refresh({ force })]);
+      // The recipe file is big and rarely changes. Ticks do not wait for it;
+      // the screen redraws when it arrives.
+      const book = recipes.refresh({ force });
+      await sync.tick();
+      if (force) await book;
       const { id, phase } = currentShop(store.events);
       if (phase === 'open') {
         if (presence.joined) await presence.beat(id, { syncStatus: sync.status() });

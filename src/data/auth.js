@@ -9,6 +9,8 @@
 // a well-specified flow, and it keeps the app's "no runtime dependencies" rule
 // (D7) genuinely true rather than nearly true.
 
+import { withLimit } from './limit.js';
+
 const AUTHORITY = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
 // Files.ReadWrite.All, not Files.ReadWrite: each person signs in as
 // themselves, and the household folder is in one person's OneDrive, shared
@@ -20,7 +22,7 @@ const SCOPES = 'Files.ReadWrite.All offline_access User.Read';
 const OLD_SCOPES = 'Files.ReadWrite offline_access User.Read';
 const KEY = 'fridgelist.auth';
 
-const load = () => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
 const save = (t) => { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private window */ } };
 const forget = () => { try { localStorage.removeItem(KEY); } catch { /* ignore */ } };
 
@@ -34,17 +36,20 @@ async function challengeFor(verifier) {
 
 const randomVerifier = () => b64url(crypto.getRandomValues(new Uint8Array(48)));
 
-export function createAuth({ clientId, redirectUri = location.origin + location.pathname }) {
+export function createAuth({ clientId, redirectUri = location.origin + location.pathname, limitMs = 20000 }) {
   let tokens = load();
+  let refreshing = null;          // one refresh at a time, shared by every caller
 
   async function exchange(body) {
-    const res = await fetch(`${AUTHORITY}/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: clientId, ...body }),
+    const t = await withLimit('Microsoft sign-in', limitMs, async (signal) => {
+      const res = await fetch(`${AUTHORITY}/token`, {
+        method: 'POST', signal,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: clientId, ...body }),
+      });
+      if (!res.ok) throw new Error(`sign-in failed (${res.status}): ${await res.text()}`);
+      return res.json();
     });
-    if (!res.ok) throw new Error(`sign-in failed (${res.status}): ${await res.text()}`);
-    const t = await res.json();
     // A refresh keeps asking for what was granted: asking for more than that
     // would fail until the person signs in again and agrees to it.
     tokens = { ...t, requested: body.scope ?? tokens?.requested ?? OLD_SCOPES, expiresAt: Date.now() + (t.expires_in - 120) * 1000 };
@@ -97,8 +102,9 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
     async getToken() {
       if (!tokens?.refresh_token) throw new Error('not signed in');
       if (Date.now() < (tokens.expiresAt ?? 0)) return tokens.access_token;
-      await exchange({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, scope: tokens.requested ?? OLD_SCOPES });
-      return tokens.access_token;
+      refreshing ??= exchange({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, scope: tokens.requested ?? OLD_SCOPES })
+        .finally(() => { refreshing = null; });
+      return (await refreshing).access_token;
     },
 
     signOut() { tokens = null; forget(); },

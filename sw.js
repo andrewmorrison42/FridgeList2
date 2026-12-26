@@ -5,11 +5,11 @@
 // never served from here — a cached copy of someone's shopping list is exactly
 // the "stale data presented as current" that FR-SYNC-2 forbids.
 
-const CACHE = 'fridgelist2-v7';
+const CACHE = 'fridgelist2-v8';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png',
   './src/ui/styles.css', './src/ui/main.js', './src/ui/app.js', './src/ui/dom.js',
-  './src/ui/views.js', './src/ui/status.js', './src/ui/connect.js', './src/ui/editor.js', './src/ui/wakelock.js', './src/ui/turn.js', './src/ui/sign.js', './src/ui/fonts/overpass.woff2',
+  './src/ui/views.js', './src/ui/status.js', './src/ui/connect.js', './src/ui/editor.js', './src/ui/wakelock.js', './src/ui/turn.js', './src/ui/sign.js', './src/ui/look.js', './src/ui/fonts/overpass.woff2',
   './src/core/events.js', './src/core/merge.js', './src/core/store.js',
   './src/core/units.js', './src/core/generate.js', './src/core/carryover.js',
   './src/core/shop.js', './src/core/library.js', './src/core/recipes-format.js',

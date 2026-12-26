@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { takeTurn } from './turn.js';
 import { local } from '../data/persist.js';
 import { h, clear } from './dom.js';
+import { look } from './look.js';
 import { statusBar, closeReport } from './status.js';
 import { planView, listView, waitListView, recipesView } from './views.js';
 import { connectView } from './connect.js';
@@ -146,6 +147,7 @@ function foldFinished(app, root) {
 }
 
 export async function mount(root, { storage } = {}) {
+  look.apply();
   // Before anything is read: what this tab remembers must be what the last one
   // left, and only one may add to it.
   let app = null;
@@ -297,6 +299,7 @@ export async function mount(root, { storage } = {}) {
         return;
       }
       case 'keepAwake':  app.wake.wanted = args[0]; break;
+      case 'dark':       look.dark = args[0]; break;
       case 'importOpen': app.ui.importing = { text: '' }; app.ui.scrollTo = 0; app.ui.flash = null; break;
       case 'importCancel': app.ui.importing = null; app.ui.flash = null; break;
       case 'importPaste':

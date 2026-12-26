@@ -1038,6 +1038,7 @@ asked, and white words on a missing colour print as nothing.
       views.js          plan, list, wait list, recipes
       status.js         staleness, roster, close report
       sign.js           the section signs (§11.2)
+      look.js           light or dark (§11.2)
       styles.css        phone-first, with the print sheet of §10.2
   tools/
     import.js           one-off migration (§12) — Node, run once
@@ -1092,6 +1093,9 @@ one thing in a shop designed for that: the signs over the aisles.
   (`holdPlace`), and a finished section folds to its sign only when it is off
   the screen, or when the list is opened (`foldFinished`). A tap on a sign folds
   or opens it.
+- **Light, unless a phone is told otherwise** in Setup (0.8.1, `look.js`). It
+  used to follow the phone's own setting, which made it dark for people who had
+  never asked for that here.
 - **Signs are in sentence case**, in Overpass, which descends from the lettering
   on road signs. It is served with the app, so it is there with no signal.
 

@@ -16,6 +16,10 @@ FR-MENU-6 and FR-SHOP-1, which previously permitted menu changes
 mid-shop. Wait List additions during a shop remain permitted. No
 requirement IDs were renumbered.
 
+**Changes in v0.5 (2026-12-26):** a Wait List item may be removed during a
+shop (FR-WAIT-2, FR-SHOP-3). The lock on the menu and on the lines it makes is
+unchanged.
+
 ## 0. How to read this document
 
 `URS.md` says what the household needs, in their language. This document
@@ -206,6 +210,10 @@ A menu selection's status shall be one of: **Planned**, **Cooked**,
 - **FR-WAIT-2.** A Wait List item shall persist across shops until it is
   either fulfilled (see FR-LIST-4) or explicitly removed by a user. It
   shall never be reset purely because a week or a shop ended. *(URS §3)*
+  A user may remove one at any time, including during a shop, unless it
+  has been ticked in that shop. *(Amended v0.5, at the stakeholder's
+  direction: someone finding a packet at the back of the cupboard while
+  others are shopping should be able to say so.)*
 
 ### 5.6 Shopping list generation
 
@@ -265,8 +273,9 @@ A menu selection's status shall be one of: **Planned**, **Cooked**,
   from it is correspondingly closed to removals (FR-LIST-3 already
   confines the pantry check to before shopping begins). During an open
   shop the only permitted changes to the list are **additions** — a new
-  Wait List entry or a direct addition (FR-SHOP-1) — and changes to
-  lines' **done** state (FR-LIST-5).
+  Wait List entry or a direct addition (FR-SHOP-1) — changes to
+  lines' **done** state (FR-LIST-5), and, since v0.5, taking an item off
+  the Wait List (FR-WAIT-2).
   Marking a selection **Cooked** (FR-MENU-2) is not a menu change and
   remains permitted at any time.
   *(New in v0.2, at the stakeholder's direction. Rationale: a shop is an

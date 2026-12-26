@@ -5,7 +5,7 @@
 // never served from here — a cached copy of someone's shopping list is exactly
 // the "stale data presented as current" that FR-SYNC-2 forbids.
 
-const CACHE = 'fridgelist2-v8';
+const CACHE = 'fridgelist2-v9';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png',
   './src/ui/styles.css', './src/ui/main.js', './src/ui/app.js', './src/ui/dom.js',

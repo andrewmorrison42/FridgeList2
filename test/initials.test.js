@@ -21,6 +21,11 @@ describe('the letter for each person', () => {
     expect(labels('Sam', "Sam's phone")).toEqual({ Sam: 'S1', "Sam's phone": 'S2' });
   });
 
+  it('never gives a number that spells somebody else', () => {
+    // Found by the test below: both came out as C1.
+    expect(new Set(initialsFor(['c', 'c1']).values()).size).toBe(2);
+  });
+
   it('is short, never shared, and the same whatever order the names come in', () => {
     fc.assert(fc.property(fc.uniqueArray(fc.string({ minLength: 1, maxLength: 12 }).filter((s) => /[a-z]/i.test(s)), { maxLength: 6 }), (names) => {
       const a = initialsFor(names);

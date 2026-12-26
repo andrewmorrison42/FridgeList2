@@ -26,14 +26,20 @@ export function initialsFor(names) {
   const letters = (name) => [...personIn(name).replace(/[^\p{L}\p{N}]/gu, '')];
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
   const out = new Map();
+  const taken = new Set();
+  const give = (name, label) => { out.set(name, label); taken.add(label); };
   for (const name of people) {
     const mine = letters(name);
-    const same = people.filter((p) => p !== name && cap(letters(p)[0] ?? '') === cap(mine[0] ?? ''));
-    if (same.length === 0) { out.set(name, cap(mine[0] ?? '?')); continue; }
+    const first = cap(mine[0] ?? '?');
+    const same = people.filter((p) => p !== name && cap(letters(p)[0] ?? '?') === first);
+    if (same.length === 0) { give(name, first); continue; }
     // The first later letter where this one differs from everybody sharing the initial.
     const at = mine.findIndex((c, i) => i > 0 && same.every((p) => letters(p)[i]?.toLowerCase() !== c.toLowerCase()));
-    const label = at > 0 ? cap(mine[0] + mine[at]) : null;
-    out.set(name, label ?? `${cap(mine[0] ?? '?')}${people.filter((p) => p === name || same.includes(p)).indexOf(name) + 1}`);
+    if (at > 0 && !taken.has(cap(mine[0] + mine[at]))) { give(name, cap(mine[0] + mine[at])); continue; }
+    // Two Sams: a number, and never one that somebody's name has already made.
+    let n = 1;
+    while (taken.has(`${first}${n}`)) n += 1;
+    give(name, `${first}${n}`);
   }
   return out;
 }

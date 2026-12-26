@@ -7,7 +7,7 @@
 
 const CACHE = 'fridgelist2-v7';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './icon.svg',
+  './', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png',
   './src/ui/styles.css', './src/ui/main.js', './src/ui/app.js', './src/ui/dom.js',
   './src/ui/views.js', './src/ui/status.js', './src/ui/connect.js', './src/ui/editor.js', './src/ui/wakelock.js', './src/ui/turn.js', './src/ui/sign.js', './src/ui/fonts/overpass.woff2',
   './src/core/events.js', './src/core/merge.js', './src/core/store.js',

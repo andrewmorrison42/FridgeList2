@@ -276,6 +276,32 @@ describe('presence and staleness (§8.2, §8.3)', () => {
     expect((await mine.roster('s1')).map((r) => r.nickname)).toEqual(['Sam']);
   });
 
+  it('gives a tick a few seconds to be sent before warning about it, and warns if it is not', async () => {
+    // Every tick is unsent for a second or so. With three people ticking, a
+    // warning for each is one that nobody reads by the time it matters.
+    const clock = { t: 1_000_000 };
+    const store = createStore();
+    const storage = createMemoryStorage();
+    const sync = createSync({ storage, store, deviceId: 'd0', now: () => clock.t });
+    await sync.tick();
+    const tick = (ingredientId) => sync.record(createDevice('d0').observe(store.events)
+      .emit('line.done', { shopId: 's1', ingredientId, done: true }, 'open'));
+    tick('milk');
+    expect(staleness(sync.status(), [])).toMatchObject({ sending: true, selfStale: false, warnText: null });
+    clock.t += 9_000;
+    tick('eggs');                           // a newer one does not start the clock again
+    expect(staleness(sync.status(), []).warnText).toMatch(/2 ticks have not been sent/);
+    await sync.tick();
+    expect(staleness(sync.status(), [])).toMatchObject({ sending: false, selfStale: false, warnText: null });
+  });
+
+  it('with no signal, says the ticks are safe rather than what the browser calls it', () => {
+    for (const pushError of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) {
+      const s = staleness({ ageMs: 4000, unsent: 2, unsentShop: 2, unsentShopMs: 0, pushError }, []);
+      expect(s.warnText).toMatch(/No signal.*kept on this phone/);
+    }
+  });
+
   it('never claims to be current when it has never synced', () => {
     const s = staleness({ ageMs: null, unsent: 0 }, []);
     expect(s.selfStale).toBe(true);

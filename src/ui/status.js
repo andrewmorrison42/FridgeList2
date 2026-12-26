@@ -14,7 +14,8 @@ const SLIDERS = '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" str
 function syncWords(app, s) {
   // Nothing is shared at all, which "synced" would hide.
   if (!app.shared) return 'This phone only';
-  if (s.selfStale) return s.selfText.replace(/^./, (c) => c.toUpperCase());
+  if (s.selfStale) return app.sync.status().ageMs === null ? 'Not synced yet' : 'Not up to date';
+  if (s.sending) return 'Sending';
   if (s.others.some((r) => r.stale)) return 'This phone is up to date';
   const ageMs = app.sync.status().ageMs;
   // A brief lag is fine and is stated; a confident-looking lie is the defect.

@@ -10,7 +10,7 @@ import { formatToBuy } from '../core/units.js';
 import { lastHad } from '../core/library.js';
 import { personIn } from '../core/initials.js';
 import { CATEGORIES } from '../core/recipes-format.js';
-import { CARRIED, FLAGGED, COOKED } from '../core/carryover.js';
+import { COOKED, weeksLeft } from '../core/carryover.js';
 import { sectionOf, sectionChip, pageSign } from './sign.js';
 import { refusal } from './status.js';
 import { editorView } from './editor.js';
@@ -118,11 +118,9 @@ export function planView(app, { onAction }) {
               h('div', { class: 'grow' },
                 h('strong', {}, name),
                 h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`),
-                sel.status === CARRIED && h('span', { class: 'flagged-text' }, 'Left from last week'),
-                // A Flagged entry has carried once already and must be resolved,
-                // not carried silently again (FR-MENU-5).
-                sel.status === FLAGGED && h('span', { class: 'flagged-text' },
-                  'Left over twice. Cook it, remove it, or plan it again'),
+                // Carried twice, it must be resolved, not carried silently again (FR-MENU-5).
+                sel.status !== COOKED && weeksLeft(sel, app.shop.id) > 0 && h('span', { class: 'flagged-text' },
+                  weeksLeft(sel, app.shop.id) === 1 ? 'Left from last week' : 'Left over twice. Cook it, remove it, or add it again'),
               ),
               sel.status !== COOKED && h('button', { onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
               h('button', { class: 'icon', 'aria-label': `Remove ${name}`, title: `Remove ${name}`,
@@ -244,8 +242,7 @@ export function listView(app, { onAction }) {
     app.can.canClose && h('button', { class: `wide ${remaining === 0 ? 'primary' : ''}`, onClick: () => onAction('close') }, 'Finish shopping'),
     app.can.canLock && visible.length > 0 && [
       h('button', { class: 'primary wide', onClick: () => onAction('lock') }, 'Menu is settled'),
-      h('p', { class: 'hint settle-note' }, 'Locks the menu on every phone and starts the shop.'),
-      h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the list')),
+      h('p', { class: 'hint settle-note' }, 'Locks the menu on every phone and starts the shop. Print the paper copies after this.'),
     ],
 
     listPaper(view, departments, { carryOver, atHome: app.ui.atHomeOpen ? atHome : [], count: remaining }),
@@ -293,7 +290,7 @@ function departmentView(d, view, hiding) {
   return h('div', { class: `dept ${cls} ${finished ? 'finished' : ''}`, dataset: { dept: d.category } },
     h('h2', { class: 'sign' }, h('button', { 'aria-expanded': String(!folded), onClick: () => onAction('fold', d.category, !folded) },
       h('span', {}, name),
-      h('span', { class: 'count' }, !shopping ? things(all.length) : finished ? `All ${all.length} in the trolley` : `${togo} left`))),
+      h('span', { class: 'count' }, !shopping ? things(all.length) : finished ? `${all.length > 1 ? `All ${all.length} in` : 'In'} the trolley` : `${togo} left`))),
     !folded && aisles.map((a) => h('div', { class: 'aisle' },
       d.aisles.length > 1 && h('h3', {}, a.aisle),
       h('ul', {}, a.lines.map((l) => lineView(l, view))),

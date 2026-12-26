@@ -6,6 +6,9 @@
 
 const HEARTBEAT_MS = 15000;
 const STALE_MS = 60000;
+const SENDING_MS = 8000;          // two or three tries at sending before saying it has not gone
+// How Chrome, Safari and Firefox each put it.
+const NO_SIGNAL = /failed to fetch|load failed|networkerror|connection was lost|appears to be offline/i;
 const DROP_MS = 300000;           // five minutes without a heartbeat leaves the roster
 
 export function presencePath(shopId, deviceId) {
@@ -87,7 +90,10 @@ export function staleness(syncStatus, roster) {
   // see, which is exactly what staleness is for. Unsent library events —
   // a bulk import, or a recipe edited at the table — are not urgent (§7.3) and
   // must not make a working list look broken.
-  const unsentUrgent = syncStatus.unsentShop ?? syncStatus.unsent;
+  // Every tick is unsent for a second or so, though. It is only worth a warning
+  // once it has had long enough to go: one for every tick is one nobody reads.
+  const waiting = syncStatus.unsentShop ?? syncStatus.unsent;
+  const unsentUrgent = (syncStatus.unsentShopMs ?? Infinity) > SENDING_MS ? waiting : 0;
   // Any change not yet uploaded after a failed attempt is worth saying: a
   // menu picked on one phone that never reaches the others looks, to both
   // people, exactly like a working app.
@@ -97,17 +103,21 @@ export function staleness(syncStatus, roster) {
 
   return {
     selfStale,
+    sending: waiting > 0 && unsentUrgent === 0 && stuck === 0,
     selfText:
       selfAge === null ? 'not synced yet'
       : stuck > 0 ? `${stuck} change${stuck === 1 ? '' : 's'} not saved to OneDrive`
-      : unsentUrgent > 0 ? `${unsentUrgent} unsent · last synced ${ago(selfAge)}`
+      : unsentUrgent > 0 ? `${unsentUrgent} not sent`
       : `synced ${ago(selfAge)}`,
-    others: others.map((r) => ({ ...r, text: `${r.nickname} · ${ago(r.ageMs)}` })),
+    others: others.map((r) => ({ ...r, text: `${r.nickname}, ${ago(r.ageMs)}` })),
     warn: selfStale || staleOthers.length > 0,
     warnText:
-      stuck > 0 ? `Not saved to OneDrive yet, so the others cannot see it: ${syncStatus.pushError}`
+      stuck > 0 && NO_SIGNAL.test(syncStatus.pushError) ?
+        'No signal. Your ticks are kept on this phone, and go to the others when it comes back.'
+      : stuck > 0 ? `Not saved to OneDrive yet, so the others cannot see it: ${syncStatus.pushError}`
       : selfStale && staleOthers.length
-        ? `You and ${staleOthers.length} other device(s) may be out of date`
+        ? `This phone and ${staleOthers.length === 1 ? 'one other' : `${staleOthers.length} others`} may be out of date`
+      : unsentUrgent > 0 ? `${unsentUrgent} tick${unsentUrgent === 1 ? ' has' : 's have'} not been sent, so the others cannot see ${unsentUrgent === 1 ? 'it' : 'them'} yet`
       : selfStale ? 'Your list may be out of date'
       : staleOthers.length ? `${staleOthers.map((r) => r.nickname).join(', ')} may be out of date`
       : null,

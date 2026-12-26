@@ -178,7 +178,7 @@ function sharedSwitches(app, { onAction }) {
     app.ui.settingsError && h('p', { class: 'warn-text' }, app.ui.settingsError),
     sw('staples', 'Add staples to every list', 'The staples below go on every shopping list, in the amounts set here.'),
     sw('pantryAtHome', 'Pantry items start as "at home"',
-      'Pantry-category items from recipes start in an "At home already" group on the list, one tap from the buy list. '
+      'Anything a recipe needs from the Pantry section starts under "At home already" on the list, one tap from the buy list. '
       + 'Wait List items and staples always stay on the buy list.'),
     h('p', { class: 'hint' }, 'These apply to every phone, and to the earlier Fridge List app.'),
   );
@@ -195,10 +195,10 @@ function staplesSection(app, { onAction }) {
     onToggle: (e) => { if (e.target.open) app.ui.openBlock = 'staples'; else if (app.ui.openBlock === 'staples') app.ui.openBlock = null; } },
     h('summary', {}, `Staples (${staples.length})`),
     !featureOn(raw, 'staples') && h('p', { class: 'warn-text' }, 'Staples are switched off above, so these are not being added to lists.'),
-    staples.length === 0 && h('p', { class: 'empty' }, 'No staples yet — add the things you buy every week.'),
+    staples.length === 0 && h('p', { class: 'empty' }, 'No staples yet. Add the things you buy every week.'),
     h('ul', { class: 'staples' }, staples.map((st) => h('li', {},
-      h('span', { class: 'grow' }, h('span', { class: 'name' }, st.name), !st.known && h('span', { class: 'flagged-text' }, 'Not in the ingredient list')),
-      sectionChip(categoryOf.get(String(st.name).toLowerCase())),
+      h('span', { class: 'grow' }, h('span', { class: 'name' }, st.name), !st.known ? h('span', { class: 'flagged-text' }, 'Not in the ingredient list')
+        : sectionChip(categoryOf.get(String(st.name).toLowerCase()))),
       h('input', { type: 'text', class: 'staple-qty', inputmode: 'decimal', 'aria-label': `Amount of ${st.name}`,
         value: st.qty ?? '', placeholder: '1',
         onChange: (e) => onAction('stapleSet', st.name, e.target.value) }),
@@ -256,7 +256,7 @@ function ingredientsSection(app, { onAction }) {
     ),
     h('label', { class: 'check' },
       h('input', { type: 'checkbox', checked: f.onlyAttention, onChange: (e) => { f.onlyAttention = e.target.checked; f.touched.clear(); redraw(); } }),
-      `Only ones needing an aisle, category or unit (${attention.length})`),
+      `Only ones needing a section, aisle or unit (${attention.length})`),
     list,
   );
 }
@@ -269,9 +269,9 @@ function ingredientRow(raw, ing, onAction) {
   const set = (field) => (e) => onAction('ingredientSet', ing.name, { [field]: e.target.value });
   return h('li', { class: `ing-edit ${missing.length ? 'attention' : ''}` },
     h('div', { class: 'ing-edit-name' }, h('strong', {}, ing.name),
-      missing.length > 0 ? h('span', { class: 'flagged-text' }, `Needs ${missing.join(', ')}`) : sectionChip(cat)),
+      missing.length > 0 ? h('span', { class: 'flagged-text' }, `Needs ${missing.map((m) => (m === 'category' ? 'section' : m)).join(', ')}`) : sectionChip(cat)),
     h('div', { class: 'alloc' },
-      h('select', { 'aria-label': `Category of ${ing.name}`,
+      h('select', { 'aria-label': `Section for ${ing.name}`,
         onChange: (e) => onAction('ingredientSet', ing.name, { shoppingCategory: e.target.value || 'Other',
           // A category's aisles are its own: an aisle from the old one is cleared.
           ...(aislesFor(raw, e.target.value).includes(aisle) ? {} : { aisle: 'Uncategorised' }) }) },

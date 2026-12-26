@@ -8,7 +8,7 @@ import fc from 'fast-check';
 import { createDevice } from '../src/core/events.js';
 import { doubleTicked } from '../src/core/merge.js';
 import { toShoppingUnit, scaleForServings, formatQuantity, formatToBuy } from '../src/core/units.js';
-import { selections, carryOverTransitions, PLANNED, CARRIED, FLAGGED, COOKED } from '../src/core/carryover.js';
+import { selections, carryOverTransitions, weeksLeft, PLANNED, CARRIED, FLAGGED, COOKED } from '../src/core/carryover.js';
 import { generate, groupForDisplay } from '../src/core/generate.js';
 import { currentShop, nextShopId, permissions, explainRefusal, GENESIS_SHOP } from '../src/core/shop.js';
 
@@ -127,6 +127,21 @@ describe('carry-over (FR-MENU-3 to FR-MENU-5, §9.1)', () => {
     events = [...events, ...carryOverTransitions(events, 'shop-0002', d)];
     events = [...events, ...carryOverTransitions(events, 'shop-0003', d)];
     expect(selections(events).get('cake').status).toBe(FLAGGED);
+  });
+
+  it('says a meal is left over as soon as its shop is finished, not once the next menu is settled', () => {
+    // The carrying is recorded when the next menu is settled, by when it is too
+    // late to have chosen differently.
+    const d = createDevice('a');
+    let events = [plan(d, 'cake', 'shop-0001')];
+    const left = (shopId) => weeksLeft(selections(events).get('cake'), shopId);
+    expect(left('shop-0001')).toBe(0);
+    expect(left('shop-0002')).toBe(1);                 // planning the next one
+    events = [...events, ...carryOverTransitions(events, 'shop-0002', d)];
+    expect(left('shop-0002')).toBe(1);                 // settled: still one week
+    expect(left('shop-0003')).toBe(2);
+    events = [...events, plan(d, 'cake', 'shop-0003')];
+    expect(left('shop-0003')).toBe(0);                 // planned again: afresh
   });
 
   it('a cooked selection never carries', () => {

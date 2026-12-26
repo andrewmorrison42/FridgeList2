@@ -26,4 +26,15 @@ describe('token refresh', () => {
     expect(a).toBe('new1');
     expect(b).toBe('new1');
   });
+
+  it('gives up on a sign-in server that never answers, and asks again next time', async () => {
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (url, init) => new Promise((_, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal.reason));
+    }));
+    const auth = createAuth({ clientId: 'c', redirectUri: 'https://example.test/', limitMs: 20 });
+    await expect(auth.getToken()).rejects.toThrow(/did not answer/);
+    vi.stubGlobal('fetch', answer);
+    expect(await auth.getToken()).toBe('new1');
+  });
 });

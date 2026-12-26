@@ -4,7 +4,7 @@
 // and nowhere else — a decision made elsewhere is a decision no property test
 // is watching. ARCHITECTURE.md §5.4, §5.5, §11.
 
-import { maximal } from './events.js';
+import { maximal, happenedBefore } from './events.js';
 
 // ---------------------------------------------------------------------------
 // Keying: which thing does an event talk about?
@@ -75,7 +75,7 @@ TRUE_WINS.delete('ingredient.upsert');
 // ---------------------------------------------------------------------------
 
 /** Deterministic ordering for last-save-wins. Every device computes the same. */
-function lwwCompare(a, b) {
+export function lwwCompare(a, b) {
   if (a.ts !== b.ts) return a.ts < b.ts ? -1 : 1;
   if (a.dev !== b.dev) return a.dev < b.dev ? -1 : 1;
   return a.seq - b.seq;
@@ -113,11 +113,22 @@ export function resolve(events, { trueWins = true } = {}) {
   return { value: winner.payload[field], conflict, by: [winner] };
 }
 
-/** Group events by the register they address. */
+/** The register an event addresses, or null if this version cannot tell. */
+const keyIfKnown = (event) => { try { return keyOf(event); } catch { return null; } };
+
+/**
+ * Group events by the register they address.
+ *
+ * An event this version cannot place is passed over, never fatal. Phones
+ * update at different times, so a newer one will send kinds of change an older
+ * one has never heard of; that must not take down the older phone's whole
+ * list. The event itself is kept, so updating the app is all it takes to use it.
+ */
 export function groupByKey(events) {
   const out = new Map();
   for (const e of events) {
-    const k = keyOf(e);
+    const k = keyIfKnown(e);
+    if (k === null) continue;
     if (!out.has(k)) out.set(k, []);
     out.get(k).push(e);
   }
@@ -144,6 +155,39 @@ export function merge(events) {
 export function isDone(events, shopId, ingredientId) {
   const r = merge(events).get(`line:${shopId}:${ingredientId}:done`);
   return r?.value === true;
+}
+
+/**
+ * The Wait List items still waiting: added, not removed, and not yet bought.
+ *
+ * Bought is worked out, not recorded. An item is bought once a finished shop
+ * it was on the list for — added before that shop was finished — has its line
+ * ticked. It used to be recorded, as a removal made while finishing the shop;
+ * but removals are not permitted while a shop is open (§5.9), so a shop with a
+ * ticked Wait List item could not be finished at all. Worked out, there is
+ * nothing to refuse, and a tick that arrives from another phone after the shop
+ * was finished still counts. FR-LIST-7, FR-WAIT-2.
+ *
+ * @param {Map} state      resolved registers, as merge() gives
+ * @param {(payload) => string} lineOf  the shopping-list line an item appears on
+ */
+export function openWaitList(state, lineOf) {
+  const finished = [];
+  for (const [key, reg] of state) {
+    const m = /^shop:([^:]+):closed$/.exec(key);
+    if (m && reg.value === true) finished.push([m[1], reg.by]);
+  }
+  const out = [];
+  for (const [key, reg] of state) {
+    const m = /^waitlist:(.+):present$/.exec(key);
+    if (!m || reg.value !== true) continue;
+    const payload = [...reg.by].sort(lwwCompare).at(-1).payload;
+    const bought = finished.some(([shopId, closes]) =>
+      state.get(`line:${shopId}:${lineOf(payload)}:done`)?.value === true
+      && reg.by.some((added) => closes.some((close) => happenedBefore(added, close))));
+    if (!bought) out.push({ id: m[1], payload });
+  }
+  return out;
 }
 
 /**
@@ -177,9 +221,11 @@ export function doubleTicked(events) {
  * it cannot change any future merge, because causality is computed from version
  * vectors (by sequence number) rather than by pointing at events that must
  * still exist. §7.5, §14 P5.
+ *
+ * Events this version cannot place are all kept: it cannot know which are dead.
  */
 export function compact(events) {
-  const kept = [];
+  const kept = events.filter((e) => keyIfKnown(e) === null);
   for (const group of groupByKey(events).values()) kept.push(...maximal(group));
   return kept.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

@@ -467,6 +467,17 @@ risk than it was originally drawn to cover. That is the right direction for a
 system with one hard guarantee: prefer making a failure impossible over making
 it recoverable.
 
+### 5.10 Phones on different versions
+
+Phones update when each is next opened with signal, so a newer one will send an
+older one event types it has never heard of. Such an event is **kept but passed
+over**: it is stored, survives compaction, and changes nothing until the app is
+updated (`groupByKey`, `test/skew.test.js`). It used to throw inside the merge,
+which took down the older phone's whole list — for good, once saved.
+
+So a new event type may be added freely, but **the meaning of an existing one
+must not change**: an older phone would go on reading it the old way.
+
 ---
 
 ## 6. Storage layout
@@ -566,6 +577,19 @@ remains and the retry re-sends.
 
 The queue depth is visible in the UI (§8.3). A device with unsent events says
 so. It never claims to be up to date.
+
+Four rules the first version broke (0.7.5, `test/sync.test.js`):
+
+- **Only what was in the upload leaves the queue.** A tick made while the file
+  was on its way was cleared with the rest, and stayed on that phone while the
+  header said "synced".
+- **One cycle at a time.** Each upload replaces the whole file, so an older one
+  landing second would put the shorter file back.
+- **A changed file is remembered until it is read.** The folder reports each
+  change once; a failed download used to be forgotten. Until it is read, this
+  device is not "synced".
+- **Every request has a time limit** (`src/data/limit.js`). A request with no
+  answer and no error used to stop all syncing until the app was reopened.
 
 ### 7.5 Compaction
 
@@ -767,9 +791,12 @@ Late-arriving ticks cannot change either, so FR-HIST-1's "never edited after
 being written" is never threatened by them. A trip history that had stored line
 detail would have been invalidated by exactly this case.
 
-**Wait List fulfilment (FR-LIST-7).** At close, every **done** line that
-originated from a Wait List item fulfils that item, removing it from the Wait
-List. Without this, buying something never takes it off the list and it returns
+**Wait List fulfilment (FR-LIST-7)** is derived, not recorded: an item is
+fulfilled once a closed shop it was on the list for — added causally before that
+close — has its line done (`openWaitList`, `src/core/merge.js`). It was first
+recorded as a removal emitted while closing, which §5.9 forbids during an open
+shop, so a shop with a ticked Wait List item could not be closed at all.
+Derived, a tick that arrives after the close still counts. Without this, buying something never takes it off the list and it returns
 every week — a silent failure, and the kind P-II says to fix regardless of how
 mundane it looks.
 
@@ -852,6 +879,10 @@ rule of §5.5 in practice, and it is the whole fix for that defect.
   deliberately re-plan — and says so in the picker until someone acts.
 - `carried` behaves exactly like `planned` for cooking and for appearing in the
   picker (FR-MENU-4).
+- **Planning a recipe again starts it afresh.** A `cooked` or `carried` event
+  that the new planning causally follows is about the earlier time and no longer
+  counts. Without this, a recipe cooked once was Cooked for good, and its
+  ingredients never reached a list again.
 
 The **"Carried over — check before buying"** section (FR-MENU-7) is derived, not
 stored: ingredients needed *only* by `carried` selections, with no `planned`

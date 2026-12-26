@@ -259,3 +259,43 @@ describe('changes made before a reload', () => {
     expect(s.warnText).toMatch(/Not saved to OneDrive yet.*507/);
   });
 });
+
+describe('a request that never gets an answer', () => {
+  // One bar of signal by the freezers: the phone waits for a reply that is not
+  // coming. Only one sync runs at a time, so without a limit that wait was the
+  // end of syncing until the app was reopened.
+  const never = (signal) => new Promise((_, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason));
+  });
+
+  for (const [what, matches] of [
+    ['looking for changes', (url) => url.includes('/delta')],
+    ['uploading', (url, init) => init?.method === 'PUT'],
+    ['downloading a file', (url) => url.startsWith('https://download.fake/')],
+  ]) {
+    it(`is given up on while ${what}, and the next sync works`, async () => {
+      const { g } = household();
+      let stuck = false;
+      const drive = createDrive({ getToken: async () => 'dad', limits: { quick: 20, slow: 20 },
+        fetchImpl: (url, init) => (stuck && matches(String(url), init) ? never(init?.signal) : g.fetch(url, init)) });
+      const store = createStore();
+      const device = createDevice('dad-phone');
+      const sync = createSync({ storage: createOneDriveStorage({ drive }), store, deviceId: 'dad-phone' });
+      const tick = (dev, line) => dev.emit('line.done', { shopId: 's1', ingredientId: line, done: true }, 'open');
+      await sync.tick();
+
+      stuck = true;
+      sync.record(tick(device, 'flour'));
+      g.file('dad', 'FridgeList/shops/s1/log/theo-phone.jsonl', JSON.stringify(tick(createDevice('theo-phone'), 'milk')));
+      await sync.tick();
+      expect(sync.status().healthy).toBe(false);
+      expect(sync.status().lastError).toMatch(/did not answer/);
+
+      stuck = false;
+      await sync.tick();
+      expect(sync.status().healthy).toBe(true);
+      expect(isDone(store.events, 's1', 'milk')).toBe(true);
+      expect(g.read('dad', 'FridgeList/shops/s1/log/dad-phone.jsonl')).toContain('flour');
+    });
+  }
+});

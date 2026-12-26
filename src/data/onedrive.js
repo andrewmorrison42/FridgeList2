@@ -18,8 +18,12 @@
 
 import { NOT_MODIFIED } from './storage.js';
 import { CONFLICT } from './recipes.js';
+import { withLimit } from './limit.js';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
+// How long to wait for an answer. A phone's log is a few kilobytes; the recipe
+// file is a megabyte, which a weak signal needs a good while to move.
+const LIMITS = { quick: 20000, slow: 90000 };
 const enc = (path) => path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
 
 export class FolderNotFound extends Error {
@@ -34,7 +38,7 @@ export class FolderNotFound extends Error {
  * through shortcuts. Shared by the storage and the recipe file, so a folder is
  * looked up once.
  */
-export function createDrive({ getToken, fetchImpl = (...a) => fetch(...a), pins = {} }) {
+export function createDrive({ getToken, fetchImpl = (...a) => fetch(...a), pins = {}, limits = LIMITS }) {
   const folders = new Map();      // path → Promise<ref | null>
   // A folder chosen by hand in Setup, by path: { driveId, itemId }. Used in
   // preference to looking one up, for an account that can see more than one
@@ -42,11 +46,16 @@ export function createDrive({ getToken, fetchImpl = (...a) => fetch(...a), pins 
   const pinned = (path) => pins[`/${enc(path)}`] ?? null;
   let myDriveId = null;
 
-  async function call(url, init = {}) {
+  async function call(url, init = {}, { slow = false } = {}) {
     const token = await getToken();
-    return fetchImpl(url.startsWith('http') ? url : GRAPH + url, {
-      ...init,
-      headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+    return withLimit('OneDrive', slow ? limits.slow : limits.quick, async (signal) => {
+      const res = await fetchImpl(url.startsWith('http') ? url : GRAPH + url, {
+        ...init, signal,
+        headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+      });
+      // Read here, inside the limit: an answer can stall half-way too.
+      const body = await res.text();
+      return { ok: res.ok, status: res.status, text: async () => body, json: async () => JSON.parse(body) };
     });
   }
   const fail = async (what, res) => new Error(`OneDrive ${what} ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
@@ -130,7 +139,14 @@ export function createDrive({ getToken, fetchImpl = (...a) => fetch(...a), pins 
 
   const drive = {
     call, fail,
-    download: (url) => fetchImpl(url),
+    /** A file's text, from the pre-authenticated link in its metadata: a plain GET, no token needed. */
+    download: (meta, { slow = false } = {}) => withLimit('OneDrive', slow ? limits.slow : limits.quick, async (signal) => {
+      const url = meta['@microsoft.graph.downloadUrl'];
+      if (!url) throw new Error('OneDrive gave no download link for that file');
+      const res = await fetchImpl(url, { signal });
+      if (!res.ok) throw new Error(`OneDrive download ${res.status}`);
+      return res.text();
+    }),
     /** Resolve a folder once per session. A failure (not an absence) is retried next time. */
     folder(path) {
       const key = `/${enc(path)}`;
@@ -170,8 +186,7 @@ export function createDrive({ getToken, fetchImpl = (...a) => fetch(...a), pins 
         if (counts) try {
           const f = await call(`/drives/${ref.driveId}/items/${ref.itemId}:/recipes-data.json`);
           if (f.ok) {
-            const text = await (await drive.download((await f.json())['@microsoft.graph.downloadUrl'])).text();
-            recipes = JSON.parse(text).recipes?.length ?? null;
+            recipes = JSON.parse(await drive.download(await f.json(), { slow: true })).recipes?.length ?? null;
           } else if (f.status === 404) recipes = 0;
         } catch { /* unknown */ }
         out.push({ driveId: ref.driveId, itemId: ref.itemId, shared: ref.shared, via: ref.via, owner, modified, recipes,
@@ -298,8 +313,7 @@ export function createOneDriveStorage({ drive, root = '/FridgeList' }) {
       if (res.status === 404) return null;
       if (!res.ok) throw await drive.fail('read', res);
       const meta = await res.json();
-      const dl = await fetchDownload(drive, meta);
-      return { content: dl, etag: meta.eTag };
+      return { content: await drive.download(meta), etag: meta.eTag };
     },
 
     async write(path, content) {
@@ -371,15 +385,6 @@ export function createOneDriveStorage({ drive, root = '/FridgeList' }) {
   };
 }
 
-/** A file's content, from the pre-authenticated link in its metadata: a plain GET, no token needed. */
-async function fetchDownload(drive, meta) {
-  const url = meta['@microsoft.graph.downloadUrl'];
-  if (!url) throw new Error('OneDrive gave no download link for that file');
-  const res = await drive.download(url);
-  if (!res.ok) throw new Error(`OneDrive download ${res.status}`);
-  return res.text();
-}
-
 /**
  * A single file by path, with eTag guards — the recipe file (data/recipes.js).
  * Its folder is resolved the same way, so a recipe file in a shared folder is
@@ -412,7 +417,7 @@ export function createOneDriveFiles({ drive }) {
       if (res.status === 404) return null;
       if (!res.ok) throw await drive.fail('read', res);
       const meta = await res.json();
-      return { content: await fetchDownload(drive, meta), etag: meta.eTag };
+      return { content: await drive.download(meta, { slow: true }), etag: meta.eTag };
     },
 
     async put(path, content, { ifMatch, ifNoneMatch } = {}) {
@@ -424,7 +429,7 @@ export function createOneDriveFiles({ drive }) {
       // name is taken: a header alone is not something to stake the family's
       // recipe book on.
       const url = underWith(ref, name, '/content') + (ifNoneMatch ? '?@microsoft.graph.conflictBehavior=fail' : '');
-      const res = await drive.call(url, { method: 'PUT', headers, body: content });
+      const res = await drive.call(url, { method: 'PUT', headers, body: content }, { slow: true });
       if (res.status === 412 || res.status === 409) return CONFLICT;
       if (!res.ok) throw await drive.fail('save', res);
       return { etag: (await res.json()).eTag };

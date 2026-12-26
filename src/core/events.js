@@ -45,6 +45,14 @@ export function isPermitted(type, phase, payload = {}) {
   return true;
 }
 
+/**
+ * Is this an event at all — whatever its type? What is read from a shared
+ * folder may be damaged, and causality needs these fields to be there.
+ */
+export const isEvent = (e) => e !== null && typeof e === 'object'
+  && typeof e.id === 'string' && typeof e.dev === 'string' && typeof e.type === 'string'
+  && Number.isInteger(e.seq) && e.deps !== null && typeof e.deps === 'object';
+
 // ---------------------------------------------------------------------------
 // Version vectors
 // ---------------------------------------------------------------------------

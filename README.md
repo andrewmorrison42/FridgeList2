@@ -30,7 +30,8 @@ It is guaranteed structurally, not by care:
 
 ```sh
 npm install          # dev dependencies only — the app itself has none
-npm test             # ~7,500 generated scenarios plus worked examples
+npm test             # ~8,500 generated scenarios plus worked examples
+npm run test:browser # a week in a real browser; needs Chrome
 python3 -m http.server 8099    # or any static server
 open http://localhost:8099/
 ```
@@ -193,7 +194,11 @@ tools/       one-off migration
 test/        properties, domain examples, integration, storage contract
 ```
 
-Three rules worth keeping as it grows:
+Four rules worth keeping as it grows:
+
+- **Nothing is merged until both checks pass.** GitHub runs the two test
+  commands above on every pull request (`.github/workflows/checks.yml`), because
+  Pages publishes `main` as soon as it changes.
 
 - **Bump `src/version.js` (and `package.json`) with every change that ships.**
   Setup shows it under the title, so anyone can see at a glance which version

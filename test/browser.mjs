@@ -95,7 +95,10 @@ const week = {
     await p.button('Menu is settled').tap();
     await p.shopping();
     await p.tab('Wait list');
-    await p.sees('Things can be removed once shopping is finished');
+    const top = (locator) => locator.first().evaluate((el) => el.getBoundingClientRect().top);
+    const note = p.page.getByText('you can add things, but not remove them');
+    await note.waitFor();
+    assert.ok(await top(note) < await top(p.page.locator('.waitlist li')), 'said before the items, not after');
     assert.equal(await p.button('Remove birthday candles').count(), 0);
     await p.tab('List');
   },

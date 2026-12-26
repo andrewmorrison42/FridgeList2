@@ -252,6 +252,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .settle-note { margin-top: 0; text-align: center; }
 
 .hint { color: var(--quiet); font-size: 16px; line-height: 22px; }
+.locked { font-weight: 600; }
 .empty { color: var(--quiet); padding: 14px 0; }
 .ok { font-weight: 700; }
 .version { color: var(--quiet); font-size: 16px; }

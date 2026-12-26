@@ -64,7 +64,9 @@ describe('units (FR-ING-1)', () => {
       const [n, u] = formatToBuy(q, unit).split(' ');
       const bought = Number(n) * (u === 'kg' || u === 'L' ? 1000 : 1);
       expect(bought).toBeGreaterThan(0);
-      expect(bought).toBeGreaterThanOrEqual(unit === 'qty' ? q - 0.11 : q * 0.99 - 0.02);
+      // At most a tenth of a thing, half a gram, or five grams once over a kilo.
+      const short = unit === 'qty' ? 0.1 : q >= 1000 ? 5 : 0.5;
+      expect(bought).toBeGreaterThanOrEqual(q - short - 1e-6);
     }));
   });
 });

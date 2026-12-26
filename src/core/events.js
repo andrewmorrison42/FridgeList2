@@ -8,9 +8,10 @@
 /** Event types, and the shop phase in which each may be created. §5.9 */
 export const PHASES = ['draft', 'open', 'closed'];
 
-// The `open` column of §5.9's table contains no destructive operation at all.
-// That is the point of it: a removal racing a tick cannot happen, because
-// removals do not exist in the only window where ticks do.
+// The `open` column of §5.9's table contains nothing that removes a line or a
+// meal. That is the point of it: such a removal racing a tick cannot happen,
+// because it does not exist in the only window where ticks do. Taking an item
+// off the Wait List is the one removal allowed, and §5.9 says why it is safe.
 const PERMITTED = {
   'menu.selection':  ['draft'],           // add AND remove — locked by FR-SHOP-3
   'menu.cooked':     ['draft', 'open'],   // not a menu change (FR-MENU-2)
@@ -18,7 +19,7 @@ const PERMITTED = {
   'line.added':      ['draft', 'open'],   // FR-SHOP-1
   'line.suppressed': ['draft'],           // the pantry check (FR-LIST-3)
   'line.done':       ['open'],            // FR-LIST-5
-  'waitlist.item':   ['draft', 'open'],   // additions only while open — see below
+  'waitlist.item':   ['draft', 'open'],   // add AND remove (FR-WAIT-2)
   'carryover.dismissed': ['draft', 'open'],
   // Any user may edit any recipe at any time (FR-REC-2, absolute). An open
   // shop is unaffected because it holds its own resolved lines (§6), so
@@ -34,15 +35,8 @@ const PERMITTED = {
  * Rejected at creation, never filtered during merge: an invalid event that can
  * exist will eventually arrive in an order nobody planned for (§8.5).
  */
-export function isPermitted(type, phase, payload = {}) {
-  const allowed = PERMITTED[type];
-  if (!allowed || !allowed.includes(phase)) return false;
-  // A Wait List item may be added during a shop but never removed — the
-  // addition is a deliberate, purely additive decision (§8.1).
-  if (type === 'waitlist.item' && phase === 'open' && payload.present === false) {
-    return false;
-  }
-  return true;
+export function isPermitted(type, phase) {
+  return PERMITTED[type]?.includes(phase) ?? false;
 }
 
 /**
@@ -134,7 +128,7 @@ export function createDevice(id, { now = () => new Date().toISOString() } = {}) 
 
     /** Create an event, refusing any not permitted in this phase. */
     emit(type, payload, phase = 'draft') {
-      if (!isPermitted(type, phase, payload)) {
+      if (!isPermitted(type, phase)) {
         throw new Error(`${type} is not permitted while a shop is ${phase}`);
       }
       seq += 1;

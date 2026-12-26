@@ -218,6 +218,145 @@ describe('the Wait List while shopping (§5.9)', () => {
   });
 });
 
+describe('"Have it" (FR-LIST-3)', () => {
+  it('is not counted as left, nor listed at the end as missed', async () => {
+    const h = await household();
+    h.app.planRecipe('laksa', 4);
+    h.app.suppressLine(h.lineFor('Prawns').ingredientId);
+    expect(h.lineFor('Prawns')).toBeFalsy();
+    h.settle();
+    expect(h.app.outstanding().map((l) => l.name)).toEqual(['Noodles']);
+  });
+
+  it('does not hide the same thing when someone asks for it afterwards', async () => {
+    const h = await household();
+    h.app.planRecipe('laksa', 4);
+    const prawns = h.lineFor('Prawns').ingredientId;
+    h.app.suppressLine(prawns);
+    h.settle();
+    h.app.addWaitList(prawns);                       // "no, we are out"
+    expect(h.lineFor('Prawns')).toMatchObject({ qty: 1 });     // what was asked for, not the meal's 300 g as well
+  });
+});
+
+describe('starting a shop, and going back to planning (FR-SHOP-5)', () => {
+  it('can go back while nothing is ticked, change the menu, and start again', async () => {
+    const h = await household();
+    h.app.planRecipe('laksa', 4);
+    h.settle();
+    expect(h.app.can.canGoBack).toBe(true);
+    expect(await h.app.unlockShop()).toEqual({});
+    expect(h.app.shop).toEqual({ id: 'shop-0001', phase: 'draft' });
+    h.app.unplanRecipe('laksa');
+    h.app.planRecipe('spaghetti', 4);
+    h.settle();
+    expect(h.app.shop).toEqual({ id: 'shop-0001', phase: 'open' });
+    expect(h.app.list().lines.map((l) => l.name)).toEqual(['Pasta']);
+  });
+
+  it('cannot once something is ticked, and can again if it is unticked', async () => {
+    const h = await household();
+    h.app.planRecipe('laksa', 4);
+    h.settle();
+    h.tick('Prawns');
+    expect(h.app.can.canGoBack).toBe(false);
+    expect((await h.app.unlockShop()).error).toMatch(/ticked/);
+    expect(h.app.shop.phase).toBe('open');
+    h.app.setDone(h.lineFor('Prawns').ingredientId, false);
+    expect(h.app.can.canGoBack).toBe(true);
+  });
+
+  it('a tick made meanwhile on a phone with no signal wins: the shop is on, and the tick shows', async () => {
+    for (const first of ['a', 'b']) {
+      const storage = createMemoryStorage();
+      const [a, b] = [await household(storage), await household(storage)];
+      const share = async () => { for (const h of [a, b, a]) await h.app.sync.tick(); };
+      a.app.planRecipe('laksa', 4);
+      a.app.addWaitListText('bin bags');
+      a.settle();
+      await share();
+      b.tick('Prawns');                             // neither has seen the other
+      b.tick('bin bags');
+      const { tick } = a.app.sync;
+      a.app.sync.tick = async () => {};             // a has not heard of it
+      await a.app.unlockShop();
+      a.app.sync.tick = tick;
+      expect(a.app.shop.phase).toBe('draft');
+      a.app.unplanRecipe('laksa');
+      a.app.removeWaitList(a.app.waitList()[0].id);
+      const tickAll = first === 'a' ? [a, b, a, b] : [b, a, b, a];
+      for (const h of tickAll) await h.app.sync.tick();
+      for (const h of [a, b]) {
+        expect(h.app.shop).toEqual({ id: 'shop-0001', phase: 'open' });
+        const done = [...h.app.ticks().who.keys()];
+        expect(done).toHaveLength(2);
+        // Every tick is on a line that can be seen, though the meal has gone.
+        expect(h.app.list().lines.map((l) => l.ingredientId)).toEqual(expect.arrayContaining(done));
+        expect(h.app.list().lines.map((l) => l.name.toLowerCase()).sort()).toEqual(['bin bags', 'prawns']);
+        expect(h.app.outstanding()).toEqual([]);
+      }
+    }
+  });
+
+  it('whatever two phones do in whatever order, no tick goes missing and both agree', async () => {
+    const step = fc.record({
+      who: fc.constantFrom(0, 1),
+      what: fc.constantFrom('start', 'back', 'tick', 'tick', 'untick', 'plan', 'unplan', 'have', 'wait', 'unwait', 'sync', 'finish'),
+      n: fc.nat(5),
+    });
+    await fc.assert(fc.asyncProperty(fc.array(step, { minLength: 5, maxLength: 30 }), async (steps) => {
+      const storage = createMemoryStorage();
+      const phones = [await household(storage), await household(storage)];
+      const share = async () => { for (const i of [0, 1, 0, 1]) await phones[i].app.sync.tick(); };
+      phones[0].app.planRecipe('laksa', 4);
+      phones[0].settle();
+      await share();
+      for (const { who, what, n } of steps) {
+        const { app, settle } = phones[who];
+        const { can } = app;
+        const recipe = ['laksa', 'spaghetti'][n % 2];
+        const pick = (list) => list[n % Math.max(1, list.length)];
+        if (what === 'start' && can.canLock) settle();
+        // As with no signal at all: only what this phone knows stops it.
+        if (what === 'back' && can.canGoBack) { const { tick } = app.sync; app.sync.tick = async () => {}; await app.unlockShop(); app.sync.tick = tick; }
+        const open = pick(app.outstanding());
+        const got = pick([...app.ticks().who.keys()]);
+        if (what === 'tick' && can.canTick && open) app.setDone(open.ingredientId, true);
+        if (what === 'untick' && can.canTick && got) app.setDone(got, false);
+        if (what === 'plan' && can.canEditMenu) app.planRecipe(recipe, 4);
+        if (what === 'unplan' && can.canEditMenu) app.unplanRecipe(recipe);
+        if (what === 'have' && can.canRemoveLines && open) app.suppressLine(open.ingredientId);
+        if (what === 'wait') app.addWaitListText(['bin bags', 'string'][n % 2]);
+        if (what === 'unwait' && can.canRemoveWaitList && app.waitList().length) app.removeWaitList(app.waitList()[0].id);
+        if (what === 'sync') await app.sync.tick();
+        if (what === 'finish' && can.canClose && n === 0) await app.closeShop();
+        // On this phone, at every moment: what is ticked is on the list, and the shop is on.
+        const ticked = [...app.ticks().who.keys()];
+        const lines = app.list().lines.map((l) => l.ingredientId);
+        for (const t of ticked) expect(lines).toContain(t);
+        if (ticked.length > 0) expect(app.shop.phase).toBe('open');
+        expect(new Set(lines).size).toBe(lines.length);
+      }
+      await share();
+      const [a, b] = phones.map(({ app }) => ({
+        shop: app.shop, ticks: [...app.ticks().who.keys()].sort(), wait: app.waitList().map((i) => i.id).sort(),
+        lines: app.list().lines.map((l) => `${l.ingredientId} ${l.qty}`).sort(),
+      }));
+      expect(a).toEqual(b);
+      for (const { app } of phones) await app.stop();
+    }), { numRuns: 150 });
+  }, 60000);
+
+  it('finishing twice, from two phones on the finishing screen, finishes one shop', async () => {
+    const h = await household();
+    h.app.planRecipe('laksa', 4);
+    h.settle();
+    await h.app.closeShop();
+    expect(await h.app.closeShop()).toBe(null);     // the next one has not been started
+    expect(h.app.shop).toEqual({ id: 'shop-0002', phase: 'draft' });
+  });
+});
+
 describe('two phones, taking turns', () => {
   /** Two phones on one folder, each up to date with the other after `share()`. */
   async function couple() {

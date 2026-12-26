@@ -36,7 +36,7 @@ export function selections(events) {
   /** What is said about the meal as it is planned now, not about an earlier time. */
   const about = (reg, recipeId) => reg.by.filter((e) =>
     !plannings.get(recipeId).some((planned) => happenedBefore(e, planned)));
-  const finishes = [];                 // every "Shopping is completed"
+  const finishes = [];                 // every "Finish shopping"
 
   for (const [key, reg] of state) {
     if (/^shop:[^:]+:closed$/.test(key) && reg.value === true) finishes.push(...reg.by);

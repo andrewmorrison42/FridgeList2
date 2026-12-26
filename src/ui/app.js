@@ -8,7 +8,7 @@
 
 import { createStore } from '../core/store.js';
 import { doubleTicked, openWaitList } from '../core/merge.js';
-import { currentShop, nextShopId, permissions, explainRefusal } from '../core/shop.js';
+import { currentShop, nextShopId, permissions, explainRefusal, anyTicked } from '../core/shop.js';
 import { cookHistory } from '../core/library.js';
 import { initialsFor } from '../core/initials.js';
 import { selections, carryOverTransitions, COOKED } from '../core/carryover.js';
@@ -116,7 +116,7 @@ export async function createApp({ storage } = {}) {
   const record = (events) => {
     const out = sync.record(events);
     // Send it now rather than at the next scheduled check, which while
-    // planning is a while off: "Menu is settled" should reach the others in
+    // planning is a while off: "Start shopping" should reach the others in
     // seconds. Coalesced, so a burst of taps is one upload.
     if (loop) { clearTimeout(timer); timer = setTimeout(loop, 400); }
     return out;
@@ -152,13 +152,39 @@ export async function createApp({ storage } = {}) {
           .map(([k]) => k.split(':')[2]),
       );
       const prefix = `line:${id}:`;
-      const added = new Set(
-        [...store.state].filter(([k, v]) => k.startsWith(prefix) && k.endsWith(':present') && v.value === true)
-          .map(([k]) => k.slice(prefix.length, -':present'.length)),
+      const said = (what) => new Set(
+        [...store.state].filter(([k, v]) => k.startsWith(prefix) && k.endsWith(`:${what}`) && v.value === true)
+          .map(([k]) => k.slice(prefix.length, -what.length - 1)),
       );
-      return generate(this.library, {
-        events: store.events, shopId: id, waitList: this.waitList(), dismissed, added,
+      const out = generate(this.library, {
+        events: store.events, shopId: id, waitList: this.waitList(), dismissed, added: said('present'), state: store.state,
       });
+      const have = said('suppressed');
+      const ticked = said('done');
+      out.lines = out.lines.map((l) => {
+        if (!have.has(l.ingredientId) || ticked.has(l.ingredientId)) return l;
+        // "Have it" settled what was asked for then, the Wait List included. An
+        // item on the Wait List now was asked for since: that much is needed.
+        const sources = l.sources.filter((s) => s.kind === 'waitlist');
+        return sources.length > 0 && { ...l, sources, qty: sources.reduce((sum, s) => sum + s.qty, 0) };
+      }).filter(Boolean);
+      // A ticked line is always on the list, even if what it was for has gone
+      // (§5.9): someone has it in their trolley, and their tick must be seen.
+      for (const lineId of ticked) {
+        if (out.lines.some((l) => l.ingredientId === lineId)) continue;
+        for (const from of [out.atHome, out.carryOver]) {
+          const i = from.findIndex((l) => l.ingredientId === lineId);
+          if (i >= 0) out.lines.push(...from.splice(i, 1));
+        }
+        if (out.lines.some((l) => l.ingredientId === lineId)) continue;
+        const ing = this.library.ingredients.get(lineId);
+        out.lines.push({
+          shopId: id, ingredientId: lineId, name: ing?.name ?? lineId.replace(/^x-/, '').replace(/-/g, ' '),
+          unit: ing?.shoppingUnit ?? 'qty', category: ing?.category ?? 'Other', aisle: ing?.aisle ?? 'Wait list',
+          preference: null, qty: 0, sources: [], gone: true,
+        });
+      }
+      return out;
     },
 
     waitList() {
@@ -260,18 +286,38 @@ export async function createApp({ storage } = {}) {
       return this.list();
     },
 
-    /** "Menu is settled" — one press locks it for everyone (§8.1). */
+    /** "Start shopping" — one press locks the menu for everyone (§8.1). */
     lockShop() {
       const { id } = currentShop(store.events);
       return record(me().emit('shop.locked', { shopId: id, locked: true }, 'draft'));
     },
 
     /**
-     * "Shopping is completed" (FR-SHOP-4). Writes the trip record with it.
+     * "Back to planning": the shop was started too soon (FR-SHOP-5). Only while
+     * nothing is ticked, as far as this phone can find out.
+     * @returns {{ error?: string }} why not, in words to show
+     */
+    async unlockShop() {
+      await sync.tick().catch(() => {});
+      if (drive && !(sync.status().ageMs < 5000)) {
+        return { error: 'No signal, so this phone cannot tell whether anyone has ticked something. Try again when it is back.' };
+      }
+      const { id, phase } = currentShop(store.events);
+      if (phase !== 'open') return {};                       // someone else has just done it
+      if (anyTicked(store.events, id)) return { error: 'Something has been ticked, so the shop has started. Untick it first, or finish shopping.' };
+      record(me().emit('shop.locked', { shopId: id, locked: false }, 'open'));
+      return {};
+    },
+
+    /**
+     * "Finish shopping" (FR-SHOP-4). Writes the trip record with it.
      * What was bought off the Wait List follows from it (openWaitList).
+     * @returns the event, or null if someone else has finished it already —
+     *   the shop after it has not been started, and is not to be finished too.
      */
     async closeShop() {
-      const { id } = currentShop(store.events);
+      const { id, phase } = currentShop(store.events);
+      if (phase !== 'open') return null;
       // This week's menu. A meal cooked from last week's is still showing, but
       // it was counted then (FR-HIST-1).
       const chosen = [...selections(store.events).values()]

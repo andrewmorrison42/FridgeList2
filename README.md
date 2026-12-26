@@ -194,8 +194,9 @@ guessing.
 
 ## Shopping together, with paper as the backup
 
-1. When everyone has chosen, one person taps **Menu is settled**. That locks the
-   menu and starts the shop on every phone.
+1. When everyone has chosen, one person taps **Start shopping**. That locks the
+   menu and starts the shop on every phone. Too soon? **Back to planning** undoes
+   it, as long as nothing is ticked.
 2. **Print** the list, at the top of the List tab: one for each shopper. Each
    section has a line for who is taking it.
 3. On each phone, answer **Who is shopping with this phone?** That person's

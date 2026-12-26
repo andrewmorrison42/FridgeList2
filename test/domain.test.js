@@ -25,6 +25,15 @@ const library = {
   ]),
 };
 
+/** Pesto, planned and bought for shop 1, not cooked, and now it is shop 2. */
+const leftOver = (d, got = ['basil', 'capsicum']) => {
+  const events = [
+    d.emit('menu.selection', { recipeId: 'pesto', present: true, servings: 4, plannedFor: 'shop-0001' }, 'draft'),
+    ...got.map((ingredientId) => d.emit('line.done', { shopId: 'shop-0001', ingredientId, done: true }, 'open')),
+  ];
+  return [...events, ...carryOverTransitions(events, 'shop-0002', d)];
+};
+
 describe('units (FR-ING-1)', () => {
   it('converts cooking units to shopping units', () => {
     expect(toShoppingUnit(2, 'cup', flour)).toBe(500);
@@ -188,8 +197,7 @@ describe('generation (FR-LIST-1/2, FR-MENU-7, §10)', () => {
 
   it('a carried-over entry goes to the check-before-buying section, not the list', () => {
     const c = createDevice('c');
-    let events = [c.emit('menu.selection', { recipeId: 'pesto', present: true, servings: 4, plannedFor: 'shop-0001' }, 'draft')];
-    events = [...events, ...carryOverTransitions(events, 'shop-0002', c)];
+    let events = leftOver(c);
     const { lines, carryOver } = generate(library, { events, shopId: 'shop-0002' });
     expect(lines.map((l) => l.ingredientId)).toEqual(['milk']);        // staple only
     expect(carryOver.map((l) => l.ingredientId).sort()).toEqual(['basil', 'capsicum']);
@@ -198,8 +206,7 @@ describe('generation (FR-LIST-1/2, FR-MENU-7, §10)', () => {
   it('an ingredient also needed by a planned entry is bought regardless, so is not flagged', () => {
     // FR-MENU-7.3 — there is nothing to check about something already on the list.
     const c = createDevice('c');
-    let events = [c.emit('menu.selection', { recipeId: 'pesto', present: true, servings: 4, plannedFor: 'shop-0001' }, 'draft')];
-    events = [...events, ...carryOverTransitions(events, 'shop-0002', c)];
+    let events = leftOver(c);
     events = [...events, c.emit('menu.selection', { recipeId: 'pesto2', present: true, servings: 4, plannedFor: 'shop-0002' }, 'draft')];
     const lib = {
       ...library,
@@ -210,10 +217,51 @@ describe('generation (FR-LIST-1/2, FR-MENU-7, §10)', () => {
     expect(carryOver.map((l) => l.ingredientId)).not.toContain('basil');
   });
 
+  it('what nobody bought last time goes straight on the list, not to be asked about', () => {
+    const { lines, carryOver } = generate(library, { events: leftOver(createDevice('c'), ['basil']), shopId: 'shop-0002' });
+    expect(lines.map((l) => l.ingredientId)).toContain('capsicum');
+    expect(carryOver.map((l) => l.ingredientId)).toEqual(['basil']);
+  });
+
+  it('and is added to what a planned meal needs of the same thing', () => {
+    const c = createDevice('c');
+    const alone = generate(library, { events: leftOver(c, []), shopId: 'shop-0002' }).lines.find((l) => l.ingredientId === 'basil').qty;
+    const events = [...leftOver(c, []), c.emit('menu.selection', { recipeId: 'more', present: true, servings: 4, plannedFor: 'shop-0002' }, 'draft')];
+    const pesto = library.recipes.get('pesto');
+    const lib = { ...library, recipes: new Map([...library.recipes, ['more', { ...pesto, id: 'more', name: 'More pesto' }]]) };
+    expect(generate(lib, { events, shopId: 'shop-0002' }).lines.find((l) => l.ingredientId === 'basil').qty).toBeCloseTo(alone * 2);
+  });
+
+  it('is asked about while planning, before the shop is started', () => {
+    // At home, where someone can look in the cupboard — not in the shop.
+    const events = leftOver(createDevice('c')).filter((e) => e.type !== 'menu.carried');
+    const { lines, carryOver } = generate(library, { events, shopId: 'shop-0002' });
+    expect(lines.map((l) => l.ingredientId)).toEqual(['milk']);
+    expect(carryOver.map((l) => l.ingredientId).sort()).toEqual(['basil', 'capsicum']);
+  });
+
+  it('something said to be in the house last time is asked about, not bought', () => {
+    const c = createDevice('c');
+    const events = [...leftOver(c, ['capsicum']), c.emit('line.suppressed', { shopId: 'shop-0001', ingredientId: 'basil', suppressed: true }, 'draft')];
+    expect(generate(library, { events, shopId: 'shop-0002' }).carryOver.map((l) => l.ingredientId).sort()).toEqual(['basil', 'capsicum']);
+  });
+
+  it('a left-over meal\'s pantry things stay at home, unless they were needed last time and not bought', () => {
+    const basil = library.ingredients.get('basil');
+    const lib = { ...library, ingredients: new Map([...library.ingredients, ['basil', { ...basil, startsAtHome: true }]]) };
+    const c = createDevice('c');
+    for (const got of [[], ['basil']]) {
+      const out = generate(lib, { events: leftOver(createDevice('c'), got), shopId: 'shop-0002' });
+      expect(out.atHome.map((l) => l.ingredientId)).toEqual(['basil']);
+      expect(out.carryOver.map((l) => l.ingredientId)).not.toContain('basil');
+    }
+    const needed = [...leftOver(c, []), c.emit('line.added', { shopId: 'shop-0001', ingredientId: 'basil', present: true }, 'draft')];
+    expect(generate(lib, { events: needed, shopId: 'shop-0002' }).lines.map((l) => l.ingredientId)).toContain('basil');
+  });
+
   it('dismissing an item affects only this shop', () => {
     const c = createDevice('c');
-    let events = [c.emit('menu.selection', { recipeId: 'pesto', present: true, servings: 4, plannedFor: 'shop-0001' }, 'draft')];
-    events = [...events, ...carryOverTransitions(events, 'shop-0002', c)];
+    let events = leftOver(c);
     const { carryOver } = generate(library, { events, shopId: 'shop-0002', dismissed: new Set(['basil']) });
     expect(carryOver.map((l) => l.ingredientId)).toEqual(['capsicum']);
   });
@@ -289,8 +337,7 @@ describe('at home already, Need it, and Wait List items typed in', () => {
 
   it('"Still need it" on a carried-over line moves it onto the list', () => {
     const c = createDevice('s');
-    let events = [c.emit('menu.selection', { recipeId: 'pesto', present: true, servings: 4, plannedFor: 'shop-0001' }, 'draft')];
-    events = [...events, ...carryOverTransitions(events, 'shop-0002', c)];
+    let events = leftOver(c);
     const before = generate(library, { events, shopId: 'shop-0002' });
     expect(before.carryOver.map((l) => l.ingredientId).sort()).toEqual(['basil', 'capsicum']);
     const after = generate(library, { events, shopId: 'shop-0002', added: new Set(['basil']) });

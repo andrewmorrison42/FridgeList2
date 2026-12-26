@@ -6,18 +6,20 @@
 // anything: this module returns a value and changes nothing.
 
 import { toShoppingUnit, scaleForServings } from './units.js';
-import { selections, PLANNED, CARRIED, FLAGGED } from './carryover.js';
+import { selections, weeksLeft } from './carryover.js';
+import { merge } from './merge.js';
 
 /**
  * @param {object} library  { recipes: Map, ingredients: Map }
  * @param {object} plan     { events, shopId, waitList, dismissed, added }
  *   `added`: ingredients someone has said are needed on this shop — "Need it"
- *   on an at-home line, "Still need it" on a carried-over one.
+ *   on an at-home line or a left-over one.
+ *   `state`: the events merged, if the caller has them so already.
  * @returns {{ lines: Array, atHome: Array, carryOver: Array, problems: Array }}
  */
-export function generate(library, { events, shopId, waitList = [], dismissed = new Set(), added = new Set() }) {
+export function generate(library, { events, shopId, waitList = [], dismissed = new Set(), added = new Set(), state = merge(events) }) {
   const { recipes, ingredients } = library;
-  const sels = [...selections(events).values()];
+  const sels = [...selections(events).values()].filter((s) => !s.cooked);
   const problems = [];
 
   // Quantities are accumulated here and derived on read — never stored as a
@@ -63,7 +65,7 @@ export function generate(library, { events, shopId, waitList = [], dismissed = n
   };
 
   // 1–2. Planned selections, scaled and converted.
-  for (const sel of sels.filter((s) => s.status === PLANNED)) {
+  for (const sel of sels.filter((s) => weeksLeft(s, shopId) === 0)) {
     for (const l of linesOf(sel)) {
       add(main, l.ingredientId, l.qty, { kind: 'recipe', recipeId: sel.recipeId });
     }
@@ -80,23 +82,30 @@ export function generate(library, { events, shopId, waitList = [], dismissed = n
     add(main, id, item.qty ?? 1, { kind: 'waitlist', itemId: item.id, note: item.note, text: item.ingredientId ? null : item.text });
   }
 
-  // 6. Carried-over entries do not fold into the ordinary lines. FR-MENU-7.1.
-  //    An ingredient already on the main list via a planned selection, a staple
-  //    or the Wait List is being bought regardless, so there is nothing to
-  //    check and it does not appear here (FR-MENU-7.3).
-  for (const sel of sels.filter((s) => s.status === CARRIED || s.status === FLAGGED)) {
-    for (const l of linesOf(sel)) {
-      if (main.has(l.ingredientId)) continue;
-      if (dismissed.has(l.ingredientId)) continue;   // dismissed for this shop only
-      add(carriedOnly, l.ingredientId, l.qty, { kind: 'carried', recipeId: sel.recipeId });
-    }
-  }
-
-  // "Still need it" on a carried-over line puts it on the list proper.
-  for (const [id, line] of carriedOnly) {
-    if (!added.has(id)) continue;
-    carriedOnly.delete(id);
-    main.set(id, line);
+  // 6. Meals left over from an earlier shop. FR-MENU-7. What happened to each
+  //    ingredient then decides what happens now. Said while planning as well as
+  //    once the shop is on: the cupboard to look in is at home.
+  const is = (shop, id, what) => state.get(`line:${shop}:${id}:${what}`)?.value === true;
+  const left = sels.filter((s) => weeksLeft(s, shopId) > 0).flatMap((sel) => {
+    const shops = [sel.plannedFor, ...sel.carriedInto].filter((s) => s && s !== shopId);
+    return linesOf(sel).map((l) => ({
+      ...l, sel,
+      // Bought for this meal, or said to be in the house already.
+      got: shops.some((s) => is(s, l.ingredientId, 'done') || is(s, l.ingredientId, 'suppressed')
+        || state.get(`carryover:${s}:${l.ingredientId}`)?.value === true),
+      // Usually in, and nobody said otherwise: it was never on the list to buy.
+      usual: ingredients.get(l.ingredientId).startsAtHome && !shops.some((s) => is(s, l.ingredientId, 'present')),
+    }));
+  });
+  // Nobody bought it, so there is nothing to ask: it is still needed (7.1).
+  const missed = (l) => !l.got && !l.usual;
+  for (const l of left.filter(missed)) add(main, l.ingredientId, l.qty, { kind: 'carried', recipeId: l.sel.recipeId });
+  // The rest may have been used for something else since. An ingredient on the
+  // list for another reason is being bought regardless, so there is nothing to
+  // check and it does not appear here (7.3).
+  for (const l of left.filter((x) => !missed(x))) {
+    if (main.has(l.ingredientId) || dismissed.has(l.ingredientId)) continue;     // dismissed for this shop only
+    add(carriedOnly, l.ingredientId, l.qty, { kind: 'carried', recipeId: l.sel.recipeId });
   }
 
   // Ingredients the household usually has in — Pantry items, when that option
@@ -109,6 +118,14 @@ export function generate(library, { events, shopId, waitList = [], dismissed = n
     if (line.sources.some((src) => src.kind !== 'recipe')) continue;
     main.delete(id);
     atHome.push(line);
+  }
+  for (const [id, line] of carriedOnly) {
+    // "Need it" puts it on the list proper. A pantry item goes with the others
+    // at home, not among the things to check: there are too many of those.
+    if (added.has(id)) main.set(id, line);
+    else if (ingredients.get(id)?.startsAtHome) atHome.push(line);
+    else continue;
+    carriedOnly.delete(id);
   }
 
   return {

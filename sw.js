@@ -5,15 +5,15 @@
 // never served from here — a cached copy of someone's shopping list is exactly
 // the "stale data presented as current" that FR-SYNC-2 forbids.
 
-const CACHE = 'fridgelist-v6';
+const CACHE = 'fridgelist2-v7';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './icon.svg',
+  './', './index.html', './manifest.webmanifest', './icon.svg', './icon-180.png',
   './src/ui/styles.css', './src/ui/main.js', './src/ui/app.js', './src/ui/dom.js',
-  './src/ui/views.js', './src/ui/status.js', './src/ui/connect.js', './src/ui/editor.js', './src/ui/wakelock.js', './src/ui/turn.js',
+  './src/ui/views.js', './src/ui/status.js', './src/ui/connect.js', './src/ui/editor.js', './src/ui/wakelock.js', './src/ui/turn.js', './src/ui/sign.js', './src/ui/fonts/overpass.woff2',
   './src/core/events.js', './src/core/merge.js', './src/core/store.js',
   './src/core/units.js', './src/core/generate.js', './src/core/carryover.js',
   './src/core/shop.js', './src/core/library.js', './src/core/recipes-format.js',
-  './src/core/recipe-text.js', './src/core/web-import.js',
+  './src/core/recipe-text.js', './src/core/initials.js', './src/core/web-import.js',
   './src/data/storage.js', './src/data/sync.js', './src/data/presence.js',
   './src/data/persist.js', './src/data/onedrive.js', './src/data/limit.js', './src/data/auth.js', './src/data/recipes.js',
   './src/version.js',
@@ -31,7 +31,9 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    // This app's own old copies only. The earlier Fridge List and the family's
+    // other apps are served from the same address and keep theirs here too.
+    .then((keys) => Promise.all(keys.filter((k) => /^fridgelist(2)?-v\d+$/.test(k) && k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 

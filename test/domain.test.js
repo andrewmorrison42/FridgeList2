@@ -7,8 +7,8 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { createDevice } from '../src/core/events.js';
 import { doubleTicked } from '../src/core/merge.js';
-import { toShoppingUnit, scaleForServings, formatQuantity } from '../src/core/units.js';
-import { selections, carryOverTransitions, PLANNED, CARRIED, FLAGGED, COOKED } from '../src/core/carryover.js';
+import { toShoppingUnit, scaleForServings, formatQuantity, formatToBuy } from '../src/core/units.js';
+import { selections, carryOverTransitions, weeksLeft, PLANNED, CARRIED, FLAGGED, COOKED } from '../src/core/carryover.js';
 import { generate, groupForDisplay } from '../src/core/generate.js';
 import { currentShop, nextShopId, permissions, explainRefusal, GENESIS_SHOP } from '../src/core/shop.js';
 
@@ -48,6 +48,24 @@ describe('units (FR-ING-1)', () => {
     expect(formatQuantity(1013.4, 'g')).toBe('1010 g');
     expect(formatQuantity(2.5, 'qty')).toBe('2.5');
     expect(formatQuantity(63.2, 'g')).toBe('63 g');
+  });
+
+  it('says how much to buy, which is never part of a capsicum', () => {
+    const buy = (q, u) => formatToBuy(q, u);
+    expect([buy(0.625, 'qty'), buy(1.25, 'qty'), buy(2.51, 'qty'), buy(24, 'qty')]).toEqual(['1', '2', '3', '24']);
+    expect(buy(2.05, 'qty')).toBe('2');                  // a sliver over does not buy another
+    expect([buy(6000, 'mL'), buy(1000, 'g'), buy(1250, 'g'), buy(1013.4, 'g')]).toEqual(['6 L', '1 kg', '1.25 kg', '1.05 kg']);
+    expect([buy(62.5, 'g'), buy(104.17, 'mL'), buy(625, 'g'), buy(500, 'g'), buy(2.4, 'g')]).toEqual(['70 g', '110 mL', '630 g', '500 g', '3 g']);
+    expect(buy(996, 'g')).toBe('1 kg');
+  });
+
+  it('never says to buy noticeably less than is needed', () => {
+    fc.assert(fc.property(fc.double({ min: 0.01, max: 20000, noNaN: true }), fc.constantFrom('g', 'mL', 'qty'), (q, unit) => {
+      const [n, u] = formatToBuy(q, unit).split(' ');
+      const bought = Number(n) * (u === 'kg' || u === 'L' ? 1000 : 1);
+      expect(bought).toBeGreaterThan(0);
+      expect(bought).toBeGreaterThanOrEqual(unit === 'qty' ? q - 0.11 : q * 0.99 - 0.02);
+    }));
   });
 });
 
@@ -109,6 +127,21 @@ describe('carry-over (FR-MENU-3 to FR-MENU-5, §9.1)', () => {
     events = [...events, ...carryOverTransitions(events, 'shop-0002', d)];
     events = [...events, ...carryOverTransitions(events, 'shop-0003', d)];
     expect(selections(events).get('cake').status).toBe(FLAGGED);
+  });
+
+  it('says a meal is left over as soon as its shop is finished, not once the next menu is settled', () => {
+    // The carrying is recorded when the next menu is settled, by when it is too
+    // late to have chosen differently.
+    const d = createDevice('a');
+    let events = [plan(d, 'cake', 'shop-0001')];
+    const left = (shopId) => weeksLeft(selections(events).get('cake'), shopId);
+    expect(left('shop-0001')).toBe(0);
+    expect(left('shop-0002')).toBe(1);                 // planning the next one
+    events = [...events, ...carryOverTransitions(events, 'shop-0002', d)];
+    expect(left('shop-0002')).toBe(1);                 // settled: still one week
+    expect(left('shop-0003')).toBe(2);
+    events = [...events, plan(d, 'cake', 'shop-0003')];
+    expect(left('shop-0003')).toBe(0);                 // planned again: afresh
   });
 
   it('a cooked selection never carries', () => {

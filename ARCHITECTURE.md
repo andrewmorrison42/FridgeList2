@@ -553,6 +553,10 @@ Every user action is applied to local state and written to IndexedDB
 local state. Upload happens afterwards, asynchronously, and may fail without
 the user losing anything (D5, FR-SYNC-6).
 
+Each write is committed at once (0.8.0, `src/data/persist.js`). Left to itself
+the browser finishes a write only after telling the page about it, so a page
+closed in that moment — a tick, then the phone into a pocket — lost the tick.
+
 IndexedDB holds the complete event history plus a derived state cache. This is
 what makes every device a full replica (D10), and what lets the app open
 instantly rather than waiting on the network.
@@ -709,6 +713,12 @@ Joining is explicit — a tap — because the roster is what staleness reporting
 scoped to (D6). A device that starts ticking without nominating is enrolled
 silently and shown as a participant, so no one's work is invisible.
 
+Once the shop has started, the list asks a phone with no name who is shopping
+with it. Answering names the phone and joins. The name travels on each tick
+(`by`, an extra field older versions ignore, §5.10), so everyone's list shows
+the letter of whoever ticked a line, on phones that were not there at the time
+too. People who share an initial get two letters (`src/core/initials.js`).
+
 Each participating device writes `presence/<deviceId>.json` every 15 seconds:
 its nickname, its last successful sync time, and its unsent-queue depth. Its own
 file, per §4. Presence is how the app answers "who's about" — and it works
@@ -722,13 +732,15 @@ after 5 minutes without a heartbeat. A dropped device cannot hold up a close
 
 Two independent conditions, both surfaced, per the stakeholder's Round 3 answer:
 
-- **Am I current?** Time since this device's last successful poll, plus its
-  unsent-queue depth. Shown always, as plain text: "synced 4s ago", or
-  "not syncing — 3 unsent, last synced 4m ago".
-- **Is everyone else current?** Per participating shopper, time since their last
-  heartbeat: "Sam · 20s", "Alex · 6m ⚠".
+- **Am I current?** Shown always, in a few words: "All phones up to date",
+  "Sending", "Not up to date", or "This phone only" when nothing is shared.
+- **Is everyone else current?** Each shopper's letter and name, in yellow once
+  their phone has not been heard from.
 
-Either condition exceeding 60 seconds raises a visible warning. The app must
+Either condition exceeding 60 seconds raises a visible warning. So does a tick
+not sent within 8 seconds, or any failed upload. Not sooner: every tick is
+unsent for a second or so, and a warning for each, with three people ticking,
+is one that nobody reads by the time it matters (0.8.0). The app must
 never render a list that looks current when it is not — if sync state is
 unknown, it says unknown. A brief lag is fine and is stated (FR-SYNC-3); a
 confident-looking lie is the defect.
@@ -768,7 +780,7 @@ anything that can exist eventually arrives in an order nobody planned for.
 
 ### 8.6 Closing a shop
 
-One person taps "Shopping is completed", as the household does today
+One person taps "Finish shopping", at the end of the list, as the household does today
 (FR-SHOP-4). The app:
 
 1. Forces a full sync.
@@ -907,7 +919,11 @@ rule of §5.5 in practice, and it is the whole fix for that defect.
   the trip record of the week it was planned for, and not again after that
   (FR-HIST-1).
 
-The **"Carried over — check before buying"** section (FR-MENU-7) is derived, not
+Carrying is recorded when the next menu is settled, which is too late to have
+chosen differently. So while planning, `weeksLeft` marks a meal as left over as
+soon as its own shop is finished.
+
+The **"Check before you buy"** section (FR-MENU-7) is derived, not
 stored: ingredients needed *only* by `carried` selections, with no `planned`
 selection or staple also needing them. An ingredient needed by both is already
 on the main list and does not appear here (FR-MENU-7.3).
@@ -971,11 +987,21 @@ alphabetical, never insertion order.
 
 A line whose ingredient carries a preference note displays it (FR-ING-4).
 
+Amounts are shown as they can be bought (`formatToBuy`): whole things rounded
+up, grams and millilitres to the next 10, kilograms and litres from 1000.
+
 ### 10.2 Printing
 
-A `@media print` stylesheet renders the grouped list for the fridge door —
-headers, subheadings, tick boxes, no app chrome. Pure CSS, no dependency, no
-export pipeline. Confirmed wanted in Round 4.
+The list and the menu each carry a paper version of themselves (`.on-paper`),
+hidden on screen and the only thing shown in print, so the browser's own Print
+gives the same page as the button. No dependency, no export pipeline. Confirmed
+wanted in Round 4.
+
+The paper list is a backup for the phones, not a picture of the screen (0.8.0):
+a box to tick or put a letter in, a line on each section for who is taking it,
+what is already ticked and by whom, blank lines, and what to do if the phones
+fail. It is drawn in outline, because browsers leave out backgrounds unless
+asked, and white words on a missing colour print as nothing.
 
 ---
 
@@ -992,6 +1018,7 @@ export pipeline. Confirmed wanted in Round 4.
       merge.js          the resolution rules (§5.4, §5.5)
       store.js          derived state + subscriptions (§11.1, FR-SYNC-7)
       shop.js           the shop chain and phase permissions (§8.1)
+      initials.js       the letter for each person (§8.2)
       library.js        recipes, ingredients, cook history (§9, FR-HIST-2)
       generate.js       shopping list generation (§10)
       carryover.js      status transitions (§9.1)
@@ -1009,7 +1036,8 @@ export pipeline. Confirmed wanted in Round 4.
       dom.js            h() and bind() — no framework (§13)
       connect.js        Setup: device name, OneDrive connection (§3.3)
       views.js          plan, list, wait list, recipes
-      status.js         staleness, roster, phase actions, close report
+      status.js         staleness, roster, close report
+      sign.js           the section signs (§11.2)
       styles.css        phone-first, with the print sheet of §10.2
   tools/
     import.js           one-off migration (§12) — Node, run once
@@ -1045,6 +1073,30 @@ passed in. That is what makes the invariants testable by generating millions of
 scenarios in memory (§14). **The merge rules must not leak outside
 `core/merge.js`.** A resolution decision made anywhere else is a bug, because it
 is a decision no property test is watching.
+
+### 11.2 The look: supermarket signs (0.8.0)
+
+The list is read at arm's length, walking, one-handed. So it borrows from the
+one thing in a shop designed for that: the signs over the aisles.
+
+- **Colour means where something is in the shop, and nothing else.** A section
+  has its colour on the list, the Wait list, staples and the finishing screen.
+  Buttons, headings and links are black and white.
+- **Yellow means a decision, or something that may be wrong.** Nothing else is
+  yellow, so it is worth looking at.
+- **What to get and how much are the largest things on a line.** What it is for
+  comes second.
+- **What is finished loses its colour**, so the colour left is what is left.
+- **Nothing moves under a finger.** Others tick while you do, and every change
+  redraws the list. The row at the top of the screen is put back where it was
+  (`holdPlace`), and a finished section folds to its sign only when it is off
+  the screen, or when the list is opened (`foldFinished`). A tap on a sign folds
+  or opens it.
+- **Signs are in sentence case**, in Overpass, which descends from the lettering
+  on road signs. It is served with the app, so it is there with no signal.
+
+The settling and finishing buttons sit where the menu and the list run out, not
+in the header, where a thumb rests all the way round the shop.
 
 ---
 

@@ -93,7 +93,7 @@ app, it already does); they share it with the others:
 
 **Then, on each device:**
 
-1. Open the app, go to the **Setup** tab
+1. Open the app and tap the **Setup** button, top right
 2. Paste the same **Application (client) ID** — the same one on every device
 3. Leave **Folder** as `/FridgeList` unless you want it elsewhere
 4. Tap **Connect to OneDrive** and sign in **as the person who uses this phone**
@@ -175,8 +175,8 @@ home"**, which puts recipe Pantry items in an *At home already* group on the lis
 with a **Need it** button. These live in the recipe file's settings, so they
 apply on every phone and in the earlier app too.
 
-The **Plan** tab prints the week's menu for the fridge (**Print menu**), and the
-**Wait** tab takes anything typed in, not only ingredients from the list — it
+The **Plan** tab prints the week's menu for the fridge, and the
+**Wait list** tab takes anything typed in, not only ingredients from the list — it
 appears on the shopping list under *Wait list*.
 
 A device not connected to OneDrive keeps its own copy, started from the starter
@@ -191,6 +191,20 @@ node tools/import.js path/to/recipes-data.json
 
 This writes `data/import-report.md`, listing what needed a human rather than
 guessing.
+
+## Shopping together, with paper as the backup
+
+1. When everyone has chosen, one person taps **Menu is settled**. That locks the
+   menu and starts the shop on every phone.
+2. **Print** the list, at the top of the List tab: one for each shopper. Each
+   section has a line for who is taking it.
+3. On each phone, answer **Who is shopping with this phone?** That person's
+   letter goes on everything they tick, on every phone.
+4. A tap on a section's sign folds it away or opens it, so a phone can show just
+   its own person's share.
+5. If the phones let you down, carry on with the paper. Before anyone taps
+   **Finish shopping**, tick the same things on one phone: whatever is not ticked
+   on the Wait list stays there for next week.
 
 ## Layout
 

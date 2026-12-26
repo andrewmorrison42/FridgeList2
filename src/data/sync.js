@@ -54,6 +54,8 @@ export function createSync({ storage, store, deviceId, now = () => Date.now(), p
   // a device's own files again is harmless (push rewrites each whole), so the
   // first tick of every session makes sure the folder has all of them.
   let unsent = store.events.filter((e) => e.dev === deviceId);
+  const queuedAt = new WeakMap();   // event → when it was made, for those made since opening
+  const openedAt = now();
   let failures = 0;
   let lastPullAt = null;            // when this device last had everything
   let lastPushAt = null;
@@ -67,6 +69,7 @@ export function createSync({ storage, store, deviceId, now = () => Date.now(), p
     persist(list);
     store.apply(list);              // FR-SYNC-7 — the screen updates now
     unsent.push(...list);
+    for (const e of list) queuedAt.set(e, now());
     return list;
   }
 
@@ -166,13 +169,16 @@ export function createSync({ storage, store, deviceId, now = () => Date.now(), p
    */
   function status() {
     const { phase } = currentShop(store.events);
+    const ticks = unsent.filter((e) => pathFor(e, deviceId).startsWith('shops/'));
     return {
       deviceId,
       phase,
       unsent: unsent.length,
       // Separated because they mean different things to a person: ticks not yet
       // shared are urgent, a recipe edit is not.
-      unsentShop: unsent.filter((e) => pathFor(e, deviceId).startsWith('shops/')).length,
+      unsentShop: ticks.length,
+      /** How long the longest-waiting of those has waited, since the app was opened. */
+      unsentShopMs: Math.max(0, ...ticks.map((e) => now() - (queuedAt.get(e) ?? openedAt))),
       lastPullAt,
       lastPushAt,
       lastError: pushError ?? pullError,

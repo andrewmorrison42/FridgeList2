@@ -84,6 +84,14 @@ export function statusOf(sel) {
   }
 }
 
+/**
+ * How many shops this meal has been left over from, as someone planning
+ * `shopId` should see it. Carrying is only recorded when the menu is settled
+ * (below); this says so while there is still a choice to make about it.
+ */
+export const weeksLeft = (sel, shopId) =>
+  sel.carriedInto.size + (sel.plannedFor !== shopId && !sel.carriedInto.has(shopId) ? 1 : 0);
+
 /** A Carried entry behaves exactly like a Planned one for cooking and picking. */
 export const isActive = (sel) => sel.status === PLANNED || sel.status === CARRIED;
 

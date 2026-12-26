@@ -268,3 +268,70 @@ describe('two phones, taking turns', () => {
     for (const h of [a, b]) expect(h.app.waitList()).toEqual([]);
   });
 });
+
+describe('who ticked what (FR-SYNC-4.2)', () => {
+  async function shoppers(...names) {
+    const storage = createMemoryStorage();
+    const phones = [];
+    for (const name of names) {
+      const h = await household(storage);
+      if (name) h.app.setNickname(name);
+      phones.push(h);
+    }
+    const share = async () => { for (const h of [...phones, ...phones]) await h.app.refresh(); };
+    phones[0].app.planRecipe('laksa', 4);
+    phones[0].settle();
+    await share();
+    const by = (h, item) => { const { who, letter } = h.app.ticks(); return who.get(h.lineFor(item).ingredientId)?.map((n) => letter.get(n) ?? null); };
+    return { phones, share, by };
+  }
+
+  it('every phone shows the letter of the person who ticked it', async () => {
+    const { phones: [a, b, c], share, by } = await shoppers('Dad', "Mum's phone", 'Theo');
+    a.tick('Prawns');
+    b.tick('Noodles');
+    await share();
+    for (const h of [a, b, c]) expect([by(h, 'Prawns'), by(h, 'Noodles')]).toEqual([['D'], ['M']]);
+  });
+
+  it('both letters, when two ticked it before either had seen the other', async () => {
+    const { phones: [a, b], share, by } = await shoppers('Dad', 'Mum');
+    a.tick('Prawns');
+    b.tick('Prawns');
+    await share();
+    for (const h of [a, b]) expect(by(h, 'Prawns').sort()).toEqual(['D', 'M']);
+  });
+
+  it('the letter stays after that phone has gone home, and goes when the tick does', async () => {
+    const { phones: [a, b], share, by } = await shoppers('Dad', 'Mum');
+    await b.app.joinShop();
+    b.tick('Prawns');
+    await share();
+    await b.app.presence.leave('shop-0001');
+    await share();
+    expect(a.app.roster.map((r) => r.nickname)).not.toContain('Mum');
+    expect(by(a, 'Prawns')).toEqual(['M']);
+    a.app.setDone(a.lineFor('Prawns').ingredientId, false);
+    await share();
+    expect(by(b, 'Prawns')).toBeUndefined();
+    a.tick('Prawns');
+    await share();
+    expect(by(b, 'Prawns')).toEqual(['D']);
+  });
+
+  it('a phone nobody has named shows no letter, rather than one from its id', async () => {
+    const { phones: [a, b], share, by } = await shoppers('Dad', null);
+    await b.app.joinShop();
+    b.tick('Prawns');
+    await share();
+    for (const h of [a, b]) expect(by(h, 'Prawns')).toEqual([null]);
+  });
+
+  it('a name given part-way through reaches the others without reopening the app', async () => {
+    const { phones: [a, b], share } = await shoppers('Dad', null);
+    await b.app.joinShop();
+    b.app.setNickname('Greta');
+    await share();
+    expect(a.app.roster.map((r) => r.nickname)).toContain('Greta');
+  });
+});

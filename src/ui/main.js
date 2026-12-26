@@ -17,10 +17,10 @@ import { recipeToText, recipeToHtml } from '../core/recipe-text.js';
 const TABS = [
   ['list', 'List', listView],
   ['plan', 'Plan', planView],
-  ['wait', 'Wait', waitListView],
+  ['wait', 'Wait list', waitListView],
   ['recipes', 'Recipes', recipesView],
-  ['settings', 'Setup', connectView],
 ];
+const VIEWS = { ...Object.fromEntries(TABS.map(([id, , view]) => [id, view])), settings: connectView };
 
 /**
  * What the screen shows if it cannot draw. The message is the real one, so it
@@ -99,17 +99,50 @@ async function copyRich(html, text) {
 }
 
 /**
- * Print one part of the screen only (styles.css): the week's menu, for the
- * fridge. The class only matters to print styles, so it stays until printing
- * is over or the next tap — never on a timer: a phone returns from print()
- * straight away and builds its preview a moment later, and a class taken away
- * after a second left the preview showing the whole Plan screen.
+ * Several people tick at once, so the list redraws under everyone's thumbs.
+ * Whatever is at the top of the screen now is put back exactly there after the
+ * redraw: a section finished by someone else further up must not slide the
+ * next line under a finger that is already on its way down.
  */
-function printOnly(cls) {
-  document.body.classList.add(cls);
-  const done = () => { document.body.classList.remove(cls); window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done);
-  window.print();
+function holdPlace(root) {
+  const head = root.querySelector('.status')?.getBoundingClientRect().bottom ?? 0;
+  const keyOf = (el) => (el.dataset.line ? `[data-line="${CSS.escape(el.dataset.line)}"]` : `[data-dept="${CSS.escape(el.dataset.dept)}"]`);
+  const held = [];
+  // Rows and whole sections, never a sign: one stuck overhead is always in the
+  // same place, whatever the list has done beneath it.
+  for (const el of root.querySelectorAll('[data-line], [data-dept]')) {
+    const box = el.getBoundingClientRect();
+    if (box.top >= head - 1 && box.top < window.innerHeight) held.push([keyOf(el), box.top]);
+    if (held.length > 20) break;
+  }
+  return held.length === 0 ? null : () => {
+    for (const [key, top] of held) {
+      const now = root.querySelector(key)?.getBoundingClientRect();
+      if (now) { window.scrollBy(0, now.top - top); return; }
+    }
+  };
+}
+
+/**
+ * A finished section folds away to its sign, but only where nobody is looking:
+ * when the list is opened, or once the section is off the screen. Folding it in
+ * view would move the list under the person who ticked the last thing in it.
+ */
+function foldFinished(app, root) {
+  if (app.ui.tab !== 'list') return;
+  if (!app.ui.autoFold) {                     // just opened: all of them
+    const { who } = app.ticks();
+    const togo = new Set(app.outstanding().map((l) => l.category));
+    app.ui.autoFold = new Set(app.list().lines.filter((l) => who.has(l.ingredientId) && !togo.has(l.category)).map((l) => l.category));
+    return;
+  }
+  const head = root.querySelector('.status')?.getBoundingClientRect().bottom ?? 0;
+  for (const el of root.querySelectorAll('.dept')) {
+    const box = el.getBoundingClientRect();
+    const seen = box.bottom > head && box.top < window.innerHeight;
+    if (!el.classList.contains('finished')) app.ui.autoFold.delete(el.dataset.dept);
+    else if (!seen) app.ui.autoFold.add(el.dataset.dept);
+  }
 }
 
 export async function mount(root, { storage } = {}) {
@@ -132,7 +165,6 @@ export async function mount(root, { storage } = {}) {
   app.ui = { tab: location.hash.slice(1) || 'list', search: '', confirmingClose: false, hideDone: local.get('hideDone', false), ...keptScreen() };
 
   const onAction = async (action, ...args) => {
-    if (action !== 'printMenu') document.body.classList.remove('print-menu');   // see printOnly
     switch (action) {
       case 'tab':
         // Leaving for another tab abandons the close confirmation. Otherwise
@@ -140,7 +172,7 @@ export async function mount(root, { storage } = {}) {
         // answer it, which is not what tapping "Recipes" means.
         app.ui.confirmingClose = false;
         app.ui.flash = null;
-        if (app.ui.tab !== args[0]) app.ui.scrollTo = 0;
+        if (app.ui.tab !== args[0]) { app.ui.scrollTo = 0; app.ui.folds = {}; app.ui.autoFold = null; }
         app.ui.tab = args[0];
         location.hash = args[0];
         break;
@@ -160,17 +192,28 @@ export async function mount(root, { storage } = {}) {
       case 'suppress':   app.suppressLine(args[0]); break;
       case 'addLine':    app.addLine(args[0]); break;
       case 'dismiss':    app.dismissCarryOver(args[0]); break;
-      case 'tick':       app.setDone(args[0], args[1]); break;
+      case 'tick':
+        app.setDone(args[0], args[1]);
+        // Whoever is ticking is shopping, said or not: nobody's work is invisible.
+        if (args[1] && !app.presence.joined) app.joinShop({ silent: true }).then(background, () => {});
+        break;
+      case 'fold':       app.ui.folds = { ...app.ui.folds, [args[0]]: args[1] }; break;
+      case 'iAm':
+        app.setNickname(args[0]);
+        await app.joinShop().catch(() => {});        // no signal: they are named, and join at the next check
+        break;
       case 'lock':
         app.generateList();                 // transitions first, then lock
         app.lockShop();
-        await app.joinShop({ silent: false });
+        app.ui.tab = 'list'; location.hash = 'list'; app.ui.scrollTo = 0;
+        await app.joinShop({ silent: false }).catch(() => {});
         break;
-      case 'join':       await app.joinShop(); break;
+      case 'join':       await app.joinShop().catch(() => {}); break;
       case 'close':
         // Two steps: here is what is outstanding, then yes, done anyway.
-        if (!app.ui.confirmingClose) { app.ui.confirmingClose = true; break; }
+        if (!app.ui.confirmingClose) { app.ui.confirmingClose = true; app.ui.scrollTo = 0; break; }
         app.ui.confirmingClose = false;
+        app.ui.scrollTo = 0;
         await app.closeShop();
         break;
       case 'cancelClose': app.ui.confirmingClose = false; break;
@@ -278,8 +321,9 @@ export async function mount(root, { storage } = {}) {
         app.ui.flash = (await copyRich(null, GRAB_RECIPE_BOOKMARKLET))
           ? 'Copied. Now make a bookmark and paste this as its address.' : 'Could not reach the clipboard on this device.';
         break;
-      case 'printMenu':  printOnly('print-menu'); return;
-      case 'printList':  window.print(); return;
+      // Each screen carries its own paper version (.on-paper), so the browser's
+      // own Print, from the share menu, gives the same page as this.
+      case 'print':      window.print(); return;
       case 'hideDone':   app.ui.hideDone = args[0]; local.set('hideDone', args[0]); break;
 
       // -- Setup: the household's switches, staples, the ingredient list --
@@ -336,6 +380,8 @@ export async function mount(root, { storage } = {}) {
   function render() {
     if (lost) return;                      // another tab has the app now
     const scroll = app.ui.scrollTo ?? window.scrollY;
+    const place = app.ui.scrollTo === null || app.ui.scrollTo === undefined ? holdPlace(root) : null;
+    foldFinished(app, root);
     app.ui.scrollTo = null;
     try {
       draw();
@@ -344,7 +390,9 @@ export async function mount(root, { storage } = {}) {
       console.error(err);
       clear(root).append(failure(err, app));
     }
+    document.documentElement.style.setProperty('--head', `${root.querySelector('.status')?.offsetHeight ?? 0}px`);
     window.scrollTo(0, scroll);
+    place?.();
     app.wake.apply(app.ui.tab === 'recipes' && !!app.ui.openRecipe && !app.ui.draft && !app.ui.importing);
     if (app.ui.focus) {
       root.querySelector(app.ui.focus)?.focus();
@@ -353,17 +401,17 @@ export async function mount(root, { storage } = {}) {
   }
 
   function draw() {
-    const view = TABS.find(([id]) => id === app.ui.tab)?.[2] ?? listView;
+    const view = VIEWS[app.ui.tab] ?? listView;
     clear(root).append(
       statusBar(app, { onAction }),
       app.ui.confirmingClose
         ? h('main', {}, closeReport(app),
             h('div', { class: 'actions' },
-              h('button', { class: 'primary', onClick: () => onAction('close') }, 'Finish anyway'),
+              h('button', { class: 'primary', onClick: () => onAction('close') }, app.outstanding().length > 0 ? 'Finish anyway' : 'Finish shopping'),
               h('button', { onClick: () => onAction('cancelClose') }, 'Keep shopping')))
         : h('main', {}, view(app, { onAction })),
       h('nav', {}, TABS.map(([id, label]) => h('button', {
-        class: app.ui.tab === id ? 'on' : '', onClick: () => onAction('tab', id),
+        class: app.ui.tab === id ? 'on' : '', 'aria-current': app.ui.tab === id ? 'page' : null, onClick: () => onAction('tab', id),
       }, label))),
     );
   }

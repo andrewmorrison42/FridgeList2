@@ -34,3 +34,14 @@ export function sinceLabel(iso, now = Date.now()) {
   if (days < 70) return `${Math.round(days / 7)}w ago`;
   return `${Math.round(days / 30)}mo ago`;
 }
+
+/** The same, as a phrase that stands on its own: "Last had 3 weeks ago". */
+export function lastHad(iso, now = Date.now()) {
+  if (!iso) return 'Not had yet';
+  const days = Math.floor((now - Date.parse(iso)) / 86400000);
+  const n = (count, what) => `Last had ${count} ${what}${count === 1 ? '' : 's'} ago`;
+  if (days < 1) return 'Had today';
+  if (days < 14) return n(days, 'day');
+  if (days < 70) return n(Math.round(days / 7), 'week');
+  return n(Math.round(days / 30), 'month');
+}

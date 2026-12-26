@@ -13,6 +13,7 @@
 // a line past a heading moves it into that section.
 
 import { h } from './dom.js';
+import { pageSign } from './sign.js';
 import { unitChoices, findIngredient, isHeading, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
 
 const unitLabel = (u) => (!u || u === 'qty' ? 'each' : u);
@@ -50,13 +51,13 @@ function newIngredientBlock(raw, row, swapUnit, redraw) {
     h('p', { class: 'hint' }, `New ingredient — where does “${row.name.trim()}” go on the shopping list?`),
     h('div', { class: 'alloc' },
       h('select', { 'aria-label': 'Category', onChange: (e) => { row.newCategory = e.target.value; redraw(); } },
-        h('option', { value: '' }, '— category —'),
+        h('option', { value: '' }, 'Section'),
         CATEGORIES.map((c) => h('option', { value: c, selected: c === cat }, c))),
       h('select', { 'aria-label': 'Aisle', disabled: !cat, onChange: (e) => { row.newAisle = e.target.value; } },
-        h('option', { value: '' }, '— aisle —'),
+        h('option', { value: '' }, 'Aisle'),
         aisles.map((a) => h('option', { value: a, selected: a === row.newAisle }, a))),
       h('select', { 'aria-label': 'Bought by', onChange: (e) => { row.newUnit = e.target.value; swapUnit(); } },
-        h('option', { value: '' }, '— bought by —'),
+        h('option', { value: '' }, 'Bought by'),
         SHOPPING_UNITS.map((u) => h('option', { value: u.value, selected: u.value === row.newUnit }, u.label))),
     ),
   );
@@ -126,7 +127,7 @@ export function editorView(app, { onAction }) {
   const tick = (key) => (e) => { d[key] = e.target.checked; };
 
   return h('section', { class: 'editor' },
-    h('h1', {}, d.id ? 'Edit recipe' : d.origin === 'web' ? 'Imported recipe — check it over' : 'New recipe'),
+    pageSign(d.id ? 'Edit recipe' : d.origin === 'web' ? 'Check it over' : 'New recipe'),
     d.origin === 'web' && h('p', { class: 'hint' },
       'Each line shows what the website said. Tap the matching ingredient (or type one), check the amount, then Save.'),
 
@@ -167,8 +168,8 @@ export function editorView(app, { onAction }) {
       ? headingItem(item, i, onAction)
       : lineItem(raw, item, i, onAction)))),
     h('div', { class: 'actions' },
-      h('button', { onClick: () => onAction('draftAddRow') }, '+ Add ingredient'),
-      h('button', { onClick: () => onAction('draftAddHeading') }, '+ Add section heading'),
+      h('button', { onClick: () => onAction('draftAddRow') }, 'Add ingredient'),
+      h('button', { onClick: () => onAction('draftAddHeading') }, 'Add section heading'),
     ),
 
     h('h2', {}, 'Method'),

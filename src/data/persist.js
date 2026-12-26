@@ -47,6 +47,10 @@ export async function openLocal() {
       async put(events) {
         const store = tx('readwrite');
         for (const e of [].concat(events)) store.put(e);
+        // Finish without waiting to hear back from each write: until then, a
+        // page that goes away (a tick, then the phone in a pocket) takes the
+        // tick with it.
+        store.transaction.commit?.();
         return new Promise((resolve, reject) => {
           store.transaction.oncomplete = () => resolve();
           store.transaction.onerror = () => reject(store.transaction.error);
@@ -101,5 +105,5 @@ export function deviceIdentity({ remembers, canSave = true }) {
     id = 'd' + Math.random().toString(36).slice(2, 8);
     if (canSave) local.set('deviceId', id);
   }
-  return { id, nickname: local.get('nickname', id) };
+  return { id, nickname: local.get('nickname', null) || id };
 }

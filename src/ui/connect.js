@@ -6,6 +6,7 @@
 // how this phone reaches it. §3.3, §5.2.
 
 import { h } from './dom.js';
+import { pageSign, sectionChip } from './sign.js';
 import { recipesPath } from './app.js';
 import { staplesOf, featureOn, needsAttention, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
 
@@ -14,23 +15,22 @@ export function connectView(app, { onAction }) {
   const status = app.sync.status();
 
   return h('section', {},
-    h('h1', {}, 'Settings'),
+    pageSign('Setup'),
     versionLine(app),
 
-    h('h2', {}, 'This device'),
+    h('h2', {}, 'This phone'),
     h('label', { class: 'field' },
-      h('span', {}, 'Name'),
+      h('span', {}, 'Whose phone is it?'),
       h('input', {
         // Unnamed, the device goes by its random id; that is not something
         // to type after, so the box starts empty.
         type: 'text', value: app.identity.nickname === app.identity.id ? '' : app.identity.nickname,
-        placeholder: 'Dad’s phone', autocomplete: 'off',
-        onInput: (e) => app.setNickname(e.target.value.trim() || app.identity.id),
+        placeholder: 'Your name', autocomplete: 'off',
+        onInput: (e) => app.setNickname(e.target.value),
       }),
     ),
     h('p', { class: 'hint' },
-      'Shown to the others while shopping, so the list can say who ticked what. ',
-      'It is not an account — there are none.'),
+      'The first letter goes on everything ticked with this phone, so the others can see who has what.'),
     app.wake.supported
       ? h('label', { class: 'check' },
           h('input', { type: 'checkbox', checked: app.wake.wanted, onChange: (e) => onAction('keepAwake', e.target.checked) }),
@@ -109,7 +109,7 @@ function recipesSection(app, { onAction }) {
       ? h('p', { class: 'hint' },
           `${rs.recipes} recipes, kept on this device only, started from the app's starter recipes. `,
           'Once connected to OneDrive, the recipes come from the file below instead.')
-      : rs.state === 'ok' ? h('p', { class: 'ok' }, `${rs.recipes} recipes from ${rs.path} · ${ago}`)
+      : rs.state === 'ok' ? h('p', { class: 'ok' }, `${rs.recipes} recipes from ${rs.path}, ${ago}`)
       : rs.state === 'loading' ? h('p', { class: 'hint' }, `Checking ${rs.path}…`)
       : rs.state === 'error' && /No ".*" folder/.test(rs.error ?? '')
         ? h('p', { class: 'warn-text' }, 'The recipes are in the household folder, which this account cannot see yet — see Storage above.')
@@ -160,7 +160,7 @@ function versionLine(app) {
   const released = app.released
     ? new Date(`${app.released}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
-  return h('p', { class: 'version' }, `Version ${app.version}`, released && ` · ${released}`);
+  return h('p', { class: 'version' }, `Version ${app.version}`, released && `, ${released}`);
 }
 
 /**
@@ -190,13 +190,15 @@ function staplesSection(app, { onAction }) {
   const staples = staplesOf(raw);
   const add = app.ui.stapleAdd ?? (app.ui.stapleAdd = { name: '', qty: '' });
   const unitWord = (u) => (!u || u === 'qty' ? 'each' : u);
+  const categoryOf = new Map((raw.ingredients ?? []).map((i) => [String(i.name).toLowerCase(), i.shoppingCategory]));
   return h('details', { class: 'setup-block', open: app.ui.openBlock === 'staples' || null,
     onToggle: (e) => { if (e.target.open) app.ui.openBlock = 'staples'; else if (app.ui.openBlock === 'staples') app.ui.openBlock = null; } },
     h('summary', {}, `Staples (${staples.length})`),
     !featureOn(raw, 'staples') && h('p', { class: 'warn-text' }, 'Staples are switched off above, so these are not being added to lists.'),
     staples.length === 0 && h('p', { class: 'empty' }, 'No staples yet — add the things you buy every week.'),
     h('ul', { class: 'staples' }, staples.map((st) => h('li', {},
-      h('span', { class: 'grow' }, st.name, !st.known && h('small', { class: 'warn-text' }, ' — not in the ingredient list')),
+      h('span', { class: 'grow' }, h('span', { class: 'name' }, st.name), !st.known && h('span', { class: 'flagged-text' }, 'Not in the ingredient list')),
+      sectionChip(categoryOf.get(String(st.name).toLowerCase())),
       h('input', { type: 'text', class: 'staple-qty', inputmode: 'decimal', 'aria-label': `Amount of ${st.name}`,
         value: st.qty ?? '', placeholder: '1',
         onChange: (e) => onAction('stapleSet', st.name, e.target.value) }),
@@ -267,19 +269,19 @@ function ingredientRow(raw, ing, onAction) {
   const set = (field) => (e) => onAction('ingredientSet', ing.name, { [field]: e.target.value });
   return h('li', { class: `ing-edit ${missing.length ? 'attention' : ''}` },
     h('div', { class: 'ing-edit-name' }, h('strong', {}, ing.name),
-      missing.length > 0 ? h('small', { class: 'warn-text' }, ` needs ${missing.join(', ')}`) : h('small', { class: 'ok' }, ' ✓')),
+      missing.length > 0 ? h('span', { class: 'flagged-text' }, `Needs ${missing.join(', ')}`) : sectionChip(cat)),
     h('div', { class: 'alloc' },
       h('select', { 'aria-label': `Category of ${ing.name}`,
         onChange: (e) => onAction('ingredientSet', ing.name, { shoppingCategory: e.target.value || 'Other',
           // A category's aisles are its own: an aisle from the old one is cleared.
           ...(aislesFor(raw, e.target.value).includes(aisle) ? {} : { aisle: 'Uncategorised' }) }) },
-        h('option', { value: '' }, '— category —'),
+        h('option', { value: '' }, 'Section'),
         CATEGORIES.filter((c) => c !== 'Other').map((c) => h('option', { value: c, selected: c === cat }, c))),
       h('select', { 'aria-label': `Aisle of ${ing.name}`, disabled: !cat, onChange: (e) => onAction('ingredientSet', ing.name, { aisle: e.target.value || 'Uncategorised' }) },
-        h('option', { value: '' }, '— aisle —'),
+        h('option', { value: '' }, 'Aisle'),
         [...aisles, ...(aisle && !aisles.includes(aisle) ? [aisle] : [])].map((a) => h('option', { value: a, selected: a === aisle }, a))),
       h('select', { 'aria-label': `How ${ing.name} is bought`, onChange: set('shoppingUnit') },
-        h('option', { value: '' }, '— bought by —'),
+        h('option', { value: '' }, 'Bought by'),
         SHOPPING_UNITS.map((u) => h('option', { value: u.value, selected: u.value === ing.shoppingUnit }, u.label))),
     ),
   );
@@ -324,8 +326,8 @@ function folderStatus(app, { onAction }) {
   if (f.state === 'found') {
     return h('div', {},
       h('p', { class: 'ok' }, f.shared
-        ? `Connected · ${path}, shared by ${f.owner ?? 'another account'}`
-        : `Connected · ${path} in this account's OneDrive`),
+        ? `Connected to ${path}, shared by ${f.owner ?? 'another account'}`
+        : `Connected to ${path} in this account's OneDrive`),
       f.others > 0 && f.via === 'chosen' && h('p', { class: 'hint' },
         `Chosen on this phone. This account can see ${f.others} other ${path.replace(/^\//, '')} folder${f.others > 1 ? 's' : ''} too.`),
       f.others > 0 && f.via !== 'chosen' && h('p', { class: 'warn-text' },

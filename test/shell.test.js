@@ -9,7 +9,7 @@ const listed = [...readFileSync(new URL('sw.js', root), 'utf8').matchAll(/'\.\/(
 
 it('every module of the app is kept for offline use', () => {
   const modules = readdirSync(new URL('src', root), { recursive: true })
-    .map((f) => `src/${String(f).replaceAll('\\', '/')}`).filter((f) => /\.(js|css)$/.test(f));
+    .map((f) => `src/${String(f).replaceAll('\\', '/')}`).filter((f) => /\.(js|css|woff2)$/.test(f));
   expect(modules.filter((f) => !listed.includes(f))).toEqual([]);
 });
 

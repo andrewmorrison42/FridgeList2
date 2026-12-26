@@ -6,9 +6,12 @@
 
 import { h } from './dom.js';
 import { groupForDisplay } from '../core/generate.js';
-import { formatQuantity } from '../core/units.js';
-import { sinceLabel } from '../core/library.js';
-import { PLANNED, CARRIED, FLAGGED, COOKED } from '../core/carryover.js';
+import { formatToBuy } from '../core/units.js';
+import { lastHad } from '../core/library.js';
+import { personIn } from '../core/initials.js';
+import { CATEGORIES } from '../core/recipes-format.js';
+import { CARRIED, FLAGGED, COOKED } from '../core/carryover.js';
+import { sectionOf, sectionChip, pageSign } from './sign.js';
 import { refusal } from './status.js';
 import { editorView } from './editor.js';
 import { GRAB_RECIPE_BOOKMARKLET } from '../core/web-import.js';
@@ -54,19 +57,33 @@ const inCategory = (r, cat) => !cat || (cat === '__slow' ? r.slowCooker : (r.cat
 const moreHint = (shown, total) => shown < total &&
   h('p', { class: 'hint' }, `Showing ${shown} of ${total}. Search to find the rest.`);
 
-const STATUS_LABEL = { [PLANNED]: 'Planned', [CARRIED]: 'Carried over', [FLAGGED]: 'Needs a decision', [COOKED]: 'Cooked' };
+const things = (n) => `${n} thing${n === 1 ? '' : 's'}`;
 
 // -- Plan -------------------------------------------------------------------
 
 export function planView(app, { onAction }) {
-  if (!app.can.canEditMenu) return refusal(app, 'canEditMenu', onAction) ?? h('p', {}, 'The menu is locked.');
-
   const { recipes } = app.library;
   const sels = app.selections;
   const history = app.history;
   const search = app.ui.search ?? '';
 
   const chosen = [...sels.values()].sort((a, b) => a.recipeId.localeCompare(b.recipeId));
+  const meals = (n) => (n > 0 ? `${n} meal${n === 1 ? '' : 's'}` : null);
+
+  // Locked while the shop is on, but still there to read: "what was the leek
+  // for?" gets asked in the shop.
+  if (!app.can.canEditMenu) {
+    return h('section', { class: 'has-paper' },
+      pageSign("This week's menu", meals(chosen.length)),
+      menuPaper(app, chosen),
+      h('ul', { class: 'chosen' }, chosen.map((sel) => h('li', { class: `meal ${sel.status}` }, h('div', { class: 'grow' },
+        h('strong', {}, recipes.get(sel.recipeId)?.name ?? sel.recipeId),
+        h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`))))),
+      chosen.length > 0 && h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
+      refusal(app, 'canEditMenu', onAction),
+    );
+  }
+
   const results = (q) => {
     const all = [...recipes.values()]
       .filter((r) => (!q || r.name.toLowerCase().includes(q.toLowerCase())) && inCategory(r, app.ui.planCat))
@@ -79,42 +96,45 @@ export function planView(app, { onAction }) {
             h('strong', {}, r.name),
             // The cook-history signal belongs where recipes are chosen, not only
             // in a separate history view (FR-REC-4).
-            h('span', { class: 'since' }, sinceLabel(history.get(r.id))),
+            history.has(r.id) && h('span', { class: 'since' }, lastHad(history.get(r.id))),
           ),
-          h('button', { onClick: () => onAction('plan', r.id, r.servings) }, 'Add'),
+          h('button', { 'aria-label': `Add ${r.name}`, onClick: () => onAction('plan', r.id, r.servings) }, 'Add'),
         )),
       ),
       moreHint(matches.length, all.length),
     ];
   };
 
-  return h('section', {},
-    h('div', { class: 'title-row' },
-      h('h1', {}, "This week's menu"),
-      chosen.length > 0 && h('button', { onClick: () => onAction('printMenu') }, 'Print menu'),
-    ),
-    menuPrint(app, chosen),
+  return h('section', { class: 'has-paper' },
+    pageSign("This week's menu", meals(chosen.length)),
+    menuPaper(app, chosen),
 
-    chosen.length > 0 && h('ul', { class: 'chosen' },
-      chosen.map((sel) => {
-        const recipe = recipes.get(sel.recipeId);
-        return h('li', { class: `sel ${sel.status}` },
-          h('div', { class: 'grow' },
-            h('strong', {}, recipe?.name ?? sel.recipeId),
-            h('span', { class: 'status' }, STATUS_LABEL[sel.status]),
-            // A Flagged entry has carried once already and must be resolved,
-            // not carried silently again (FR-MENU-5).
-            sel.status === FLAGGED && h('span', { class: 'nudge' },
-              'Cook it, remove it, or plan it again'),
-          ),
-          h('span', { class: 'servings' }, `${sel.servings}`),
-          sel.status !== COOKED && h('button', { onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
-          h('button', { onClick: () => onAction('unplan', sel.recipeId) }, 'Remove'),
-        );
-      }),
-    ),
+    chosen.length === 0
+      ? h('p', { class: 'empty' }, 'Nothing planned yet. Add the week\'s meals below.')
+      : [
+          h('ul', { class: 'chosen' }, chosen.map((sel) => {
+            const name = recipes.get(sel.recipeId)?.name ?? sel.recipeId;
+            return h('li', { class: `meal ${sel.status}` },
+              h('div', { class: 'grow' },
+                h('strong', {}, name),
+                h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`),
+                sel.status === CARRIED && h('span', { class: 'flagged-text' }, 'Left from last week'),
+                // A Flagged entry has carried once already and must be resolved,
+                // not carried silently again (FR-MENU-5).
+                sel.status === FLAGGED && h('span', { class: 'flagged-text' },
+                  'Left over twice. Cook it, remove it, or plan it again'),
+              ),
+              sel.status !== COOKED && h('button', { onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
+              h('button', { class: 'icon', 'aria-label': `Remove ${name}`, title: `Remove ${name}`,
+                onClick: () => onAction('unplan', sel.recipeId), html: CROSS }),
+            );
+          })),
+          h('button', { class: 'primary wide', onClick: () => onAction('lock') }, 'Menu is settled'),
+          h('p', { class: 'hint settle-note' }, 'Locks the menu on every phone and starts the shop.'),
+          h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
+        ],
 
-    h('h2', {}, 'Add a recipe'),
+    h('h2', {}, 'Add a meal'),
     searchWithResults({
       value: search, placeholder: 'Search recipes', results,
       onSearch: (q) => { app.ui.search = q; },
@@ -123,22 +143,22 @@ export function planView(app, { onAction }) {
   );
 }
 
-/**
- * The week's menu for the fridge door: printed on its own, never shown on
- * screen (styles.css). A box to tick with a pen as each meal is cooked.
- */
-function menuPrint(app, chosen) {
+const CROSS = '<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M4 4l14 14M18 4L4 18"/></svg>';
+const TICK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7"/></svg>';
+
+/** The week's menu on paper, for the fridge door: a box to tick with a pen as each meal is cooked. */
+function menuPaper(app, chosen) {
   const { recipes } = app.library;
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  return h('div', { class: 'menu-print' },
+  return h('div', { class: 'on-paper menu-paper' },
     h('h1', {}, "This week's menu"),
-    h('p', { class: 'menu-note' }, `Planned ${today}. Tick each meal off as you cook it.`),
+    h('p', { class: 'paper-note' }, `Planned ${today}. Tick each meal off as you cook it.`),
     h('ul', {}, chosen.map((sel) => {
       const r = recipes.get(sel.recipeId);
       return h('li', {},
-        h('span', { class: 'box' }, sel.status === COOKED ? '☑' : '☐'),
+        h('span', { class: 'pen-box' }, sel.status === COOKED && '✓'),
         h('span', { class: 'grow' }, h('strong', {}, r?.name ?? sel.recipeId),
-          h('small', {}, [` — serves ${sel.servings}`, r?.category && ` · ${r.category}`, r?.slowCooker && ' · slow cooker'].filter(Boolean).join(''))),
+          h('span', { class: 'for' }, [`Serves ${sel.servings}`, r?.slowCooker && 'slow cooker'].filter(Boolean).join(', '))),
       );
     })),
   );
@@ -151,106 +171,213 @@ export function listView(app, { onAction }) {
   const { lines, atHome, carryOver, problems } = app.list();
   const suppressed = (ingredientId) => app.store.get(`line:${id}:${ingredientId}:suppressed`) === true;
   const visible = lines.filter((l) => !suppressed(l.ingredientId));
-  const done = (l) => app.store.get(`line:${id}:${l.ingredientId}:done`) === true;
+  const { who, letter } = app.ticks();
+  const done = (l) => who.has(l.ingredientId);
   const twice = app.boughtTwice();
+  const shopping = phase === 'open';
+  const view = { app, onAction, who, letter, twice, done, shopping };
 
-  const categoryOrder = ['Fruit and Vegetables', 'Meat', 'Cold', 'Pantry', 'Toiletries', 'Other'];
   const ticked = visible.filter(done).length;
   const remaining = visible.length - ticked;
   // "Hide ticked" is this phone's choice alone: what is in the trolley is still
   // ticked for everyone, it just stops taking up this screen.
   const hiding = app.ui.hideDone && ticked > 0;
-  const grouped = groupForDisplay(hiding ? visible.filter((l) => !done(l)) : visible, { categoryOrder });
+  const departments = groupForDisplay(visible, { categoryOrder: CATEGORIES });
+  atHome.sort((a, b) => a.name.localeCompare(b.name));
 
-  return h('section', { class: 'list' },
-    h('div', { class: 'title-row' },
-      h('h1', {}, phase === 'draft' ? 'Shopping list (planning)' : 'Shopping list'),
-      h('button', { onClick: () => onAction('printList') }, 'Print'),
+  return h('section', { class: 'list has-paper' },
+    shopping
+      ? h('h1', { class: 'unseen' }, 'Shopping list')
+      : [
+          pageSign('Shopping list', visible.length > 0 ? things(visible.length) : null),
+          h('p', { class: 'hint' }, visible.length === 0
+            ? 'Nothing on it yet. Plan the week\'s meals, or add to the Wait list.'
+            : 'Tap Have it on anything already in the house. Once shopping starts, things can be added but not taken off.'),
+        ],
+    shopping && shopperCard(app, { onAction }),
+    shopping && visible.length > 0 && h('div', { class: 'tools' },
+      ticked > 0 || app.ui.hideDone
+        ? h('label', { class: 'check hide-done' },
+            h('input', { type: 'checkbox', checked: !!app.ui.hideDone, onChange: (e) => onAction('hideDone', e.target.checked) }),
+            hiding ? `Hide ticked (${ticked})` : 'Hide ticked')
+        : h('span', { class: 'hint' }, 'One on paper for each shopper?'),
+      h('button', { onClick: () => onAction('print') }, 'Print'),
     ),
-    h('div', { class: 'count-row' },
-      h('p', { class: 'count' }, `${remaining} of ${visible.length} to get`),
-      (ticked > 0 || app.ui.hideDone) && h('label', { class: 'check hide-done' },
-        h('input', { type: 'checkbox', checked: !!app.ui.hideDone, onChange: (e) => onAction('hideDone', e.target.checked) }),
-        hiding ? `Hide ticked (${ticked} hidden)` : 'Hide ticked'),
-    ),
-    hiding && remaining === 0 && h('p', { class: 'empty' }, 'Everything is ticked.'),
-
-    phase === 'draft' && h('p', { class: 'hint' },
-      'Remove anything already in the pantry. Once shopping starts, nothing can be removed — only added.'),
 
     // Carried over — check before buying. A prompt, not a gate: neither action
     // is required before the list can be used (FR-MENU-7.2).
     carryOver.length > 0 && h('div', { class: 'carry' },
-      h('h2', {}, 'Carried over — check before buying'),
-      h('p', { class: 'hint' },
-        'These were for a meal you did not cook. You may still have them, or they may have gone into something else.'),
-      h('ul', {}, carryOver.map((l) => h('li', {},
-        h('span', { class: 'grow' }, l.name, ' ', h('small', {}, formatQuantity(l.qty, l.unit)), lineFor(app, l)),
-        h('button', { onClick: () => onAction('addLine', l.ingredientId) }, 'Still need it'),
-        h('button', { onClick: () => onAction('dismiss', l.ingredientId) }, 'Have it'),
+      h('div', { class: 'caution' },
+        h('p', { class: 'ask' }, 'Check before you buy'),
+        h('p', {}, 'These were for a meal you have not cooked yet, so you may still have them.')),
+      h('ul', {}, carryOver.map((l) => h('li', { class: 'decide', dataset: { line: l.ingredientId } },
+        h('div', { class: 'head' },
+          h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), lineFor(app, l)),
+          h('span', { class: 'qty' }, formatToBuy(l.qty, l.unit))),
+        h('div', { class: 'actions' },
+          h('button', { onClick: () => onAction('addLine', l.ingredientId) }, 'Still need it'),
+          h('button', { onClick: () => onAction('dismiss', l.ingredientId) }, 'Have it')),
       ))),
     ),
 
-    grouped.map((group) => h('div', { class: 'group' },
-      h('h2', {}, group.category),                       // category as header
-      group.aisles.map((a) => h('div', { class: 'aisle' },
-        h('h3', {}, a.aisle),                            // aisle as subheading
-        h('ul', {}, a.lines.map((l) => h('li', { class: done(l) ? 'done' : '' },
-          h('label', {},
-            h('input', {
-              type: 'checkbox', checked: done(l), disabled: !app.can.canTick,
-              onChange: (e) => onAction('tick', l.ingredientId, e.target.checked),
-            }),
-            h('span', { class: 'name' }, l.name, lineFor(app, l)),
-            h('span', { class: 'qty' }, formatQuantity(l.qty, l.unit)),
-          ),
-          // A preference note is shown only where it matters (FR-ING-3/4).
-          l.preference && h('span', { class: 'pref' }, l.preference),
-          // Ticked on two phones at once: probably two in the trolleys.
-          twice.has(l.ingredientId) && h('span', { class: 'twice', title: `Ticked by ${twice.get(l.ingredientId).join(' and ')}` },
-            `×2 · ${twice.get(l.ingredientId).join(' & ')}`),
-          app.can.canRemoveLines && h('button', {
-            class: 'ghost', onClick: () => onAction('suppress', l.ingredientId),
-          }, 'Have it'),
-        ))),
-      )),
-    )),
+    departments.map((d) => departmentView(d, view, hiding)),
 
     // Pantry items the household usually has in (when that option is on, in
     // Setup): kept off the buy list, one tap away from it.
     atHome.length > 0 && h('details', { class: 'athome', open: app.ui.atHomeOpen || null,
       onToggle: (e) => { app.ui.atHomeOpen = e.target.open; } },
       h('summary', {}, `At home already (${atHome.length})`),
-      h('p', { class: 'hint' }, 'Pantry items you usually have. Tap Need it for anything you are out of.'),
-      h('ul', {}, atHome.sort((a, b) => a.name.localeCompare(b.name)).map((l) => h('li', {},
-        h('span', { class: 'grow' }, l.name, ' ', h('small', {}, formatQuantity(l.qty, l.unit)), lineFor(app, l)),
+      h('p', { class: 'hint' }, 'Things you usually have. Tap Need it for anything you are out of.'),
+      h('ul', {}, atHome.map((l) => h('li', { dataset: { line: l.ingredientId } },
+        h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), lineFor(app, l)),
+        h('span', { class: 'qty' }, formatToBuy(l.qty, l.unit)),
         app.can.canAddLines && h('button', { onClick: () => onAction('addLine', l.ingredientId) }, 'Need it'),
       ))),
     ),
 
-    problems.length > 0 && h('div', { class: 'problems' },
-      h('h2', {}, 'Needs attention'),
-      h('ul', {}, problems.map((p) => h('li', {}, `${p.kind}: ${p.ingredientId ?? p.recipeId}`))),
+    problems.length > 0 && h('div', { class: 'caution' },
+      h('p', {}, 'These could not be put on the list:'),
+      h('ul', {}, problems.map((p) => h('li', {}, `${p.kind === 'unknown-recipe' ? 'A recipe that is no longer in the book' : 'An ingredient that is not in the list'}: ${p.ingredientId ?? p.recipeId}`))),
     ),
+
+    // At the end, where the list runs out: not under a thumb all the way round.
+    app.can.canClose && h('button', { class: `wide ${remaining === 0 ? 'primary' : ''}`, onClick: () => onAction('close') }, 'Finish shopping'),
+    app.can.canLock && visible.length > 0 && [
+      h('button', { class: 'primary wide', onClick: () => onAction('lock') }, 'Menu is settled'),
+      h('p', { class: 'hint settle-note' }, 'Locks the menu on every phone and starts the shop.'),
+      h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the list')),
+    ],
+
+    listPaper(view, departments, { carryOver, atHome: app.ui.atHomeOpen ? atHome : [], count: remaining }),
   );
 }
 
 /**
- * What a line is for: the recipes that need it, and whether it is a staple or
- * on the Wait List. With more than one reason, each one's share, so a line of
- * 750 mL reads as "Risotto 500 mL · Chilli 250 mL" and can be judged by meal.
+ * Who is shopping with this phone. Asked once the shop has started, because the
+ * name is what puts a letter on everything they tick; answering also puts them
+ * on the roster. Ticking without answering works, and shows a plain tick.
+ */
+function shopperCard(app, { onAction }) {
+  if (app.named && app.presence.joined) return null;
+  if (app.named) {
+    return h('div', { class: 'shopper' }, h('div', { class: 'title-row' },
+      h('p', { class: 'ask' }, `Shopping as ${personIn(app.identity.nickname)}?`),
+      h('button', { class: 'primary', onClick: () => onAction('join') }, "I'm shopping")));
+  }
+  let name = '';
+  const start = (e) => { e.preventDefault(); if (name.trim()) onAction('iAm', name); };
+  return h('div', { class: 'shopper' },
+    h('p', { class: 'ask' }, 'Who is shopping with this phone?'),
+    h('p', { class: 'hint' }, 'Your letter goes on everything you tick, so the others can see who has what.'),
+    h('form', { onSubmit: start },
+      h('input', { type: 'text', placeholder: 'Your name', 'aria-label': 'Your name', autocomplete: 'given-name', enterkeyhint: 'done',
+        onInput: (e) => { name = e.target.value; } }),
+      h('button', { class: 'primary', type: 'submit' }, 'Start')),
+  );
+}
+
+/** One section of the shop: its sign, which stays overhead while you are in it, and what to get there. */
+function departmentView(d, view, hiding) {
+  const { app, onAction, done, shopping } = view;
+  const all = d.aisles.flatMap((a) => a.lines);
+  const togo = all.filter((l) => !done(l)).length;
+  const finished = shopping && togo === 0;
+  const folded = app.ui.folds?.[d.category] ?? (finished && !!app.ui.autoFold?.has(d.category));
+  const [cls, label] = sectionOf(d.category);
+  // Things typed on to the Wait list have no section of their own.
+  const name = d.category === 'Other' && d.aisles.length === 1 && d.aisles[0].aisle === 'Wait list' ? 'Wait list' : label;
+  const aisles = d.aisles
+    .map((a) => ({ aisle: a.aisle, lines: hiding ? a.lines.filter((l) => !done(l)) : a.lines }))
+    .filter((a) => a.lines.length > 0);
+
+  return h('div', { class: `dept ${cls} ${finished ? 'finished' : ''}`, dataset: { dept: d.category } },
+    h('h2', { class: 'sign' }, h('button', { 'aria-expanded': String(!folded), onClick: () => onAction('fold', d.category, !folded) },
+      h('span', {}, name),
+      h('span', { class: 'count' }, !shopping ? things(all.length) : finished ? `All ${all.length} in the trolley` : `${togo} left`))),
+    !folded && aisles.map((a) => h('div', { class: 'aisle' },
+      d.aisles.length > 1 && h('h3', {}, a.aisle),
+      h('ul', {}, a.lines.map((l) => lineView(l, view))),
+    )),
+  );
+}
+
+function lineView(l, { app, onAction, who, letter, twice, done, shopping }) {
+  const text = h('span', { class: 'grow' },
+    h('span', { class: 'name' }, l.name),
+    lineFor(app, l),
+    // A preference note is shown only where it matters (FR-ING-3/4).
+    l.preference && h('span', { class: 'pref' }, l.preference),
+    // Ticked on two phones at once: probably two in the trolleys.
+    twice.has(l.ingredientId) && h('span', { class: 'flagged-text' }, `Got twice: ${sayBoth(twice.get(l.ingredientId))}`),
+  );
+  const qty = h('span', { class: 'qty' }, formatToBuy(l.qty, l.unit));
+  if (!shopping) {
+    return h('li', { dataset: { line: l.ingredientId } }, text, qty,
+      app.can.canRemoveLines && h('button', { 'aria-label': `Have ${l.name} already`, onClick: () => onAction('suppress', l.ingredientId) }, 'Have it'));
+  }
+  const by = who.get(l.ingredientId) ?? [];
+  const letters = by.map((name) => letter.get(name)).filter(Boolean);
+  const said = by.length > 0 ? `, ticked by ${sayBoth(by.map((n) => (n ? personIn(n) : 'a phone with no name')))}` : '';
+  return h('li', { class: done(l) ? 'done' : '', dataset: { line: l.ingredientId } },
+    h('label', {},
+      h('span', { class: 'tick' },
+        h('input', { type: 'checkbox', checked: done(l), 'aria-label': `${l.name}, ${formatToBuy(l.qty, l.unit)}${said}`,
+          onChange: (e) => onAction('tick', l.ingredientId, e.target.checked) }),
+        !done(l) ? h('span', { class: 'box' })
+          : letters.length === 0 ? h('span', { class: 'box unnamed', html: TICK })
+          : h('span', { class: `box ${letters.length > 1 ? 'both' : letters[0].length > 1 ? 'pair' : ''}` }, letters.join('+'))),
+      text, qty));
+}
+
+const sayBoth = (names) => names.map((n) => (n === 'you' || n === 'another phone' ? n : personIn(n))).join(' and ').replace(/^./, (c) => c.toUpperCase());
+
+/**
+ * What a line is for: the meals that need it, or the Wait list. A staple says
+ * nothing: it is on every list, and the word on every other line was noise.
  */
 function lineFor(app, l) {
   const { recipes } = app.library;
-  const parts = [];
-  const many = l.sources.length > 1;
-  for (const src of l.sources) {
-    const amount = many && src.qty ? ` ${formatQuantity(src.qty, l.unit)}` : '';
-    if (src.kind === 'recipe' || src.kind === 'carried') parts.push(`${recipes.get(src.recipeId)?.name ?? src.recipeId}${amount}`);
-    else if (src.kind === 'staple') parts.push(`staple${amount}`);
-    else if (src.kind === 'waitlist') parts.push(`Wait List${src.note ? ` (${src.note})` : ''}${amount}`);
-  }
-  return parts.length > 0 && h('small', { class: 'for' }, parts.join(' · '));
+  const meals = [...new Set(l.sources.filter((s) => s.kind === 'recipe' || s.kind === 'carried')
+    .map((s) => recipes.get(s.recipeId)?.name ?? s.recipeId))];
+  const asked = l.sources.filter((s) => s.kind === 'waitlist');
+  const notes = asked.map((s) => s.note).filter(Boolean);
+  const parts = [
+    meals.length > 0 && `For ${meals.join(', ')}`,
+    asked.length > 0 && !asked.some((s) => s.text) && 'From the Wait list',
+    ...notes,
+    meals.length > 0 && l.sources.some((s) => s.kind === 'staple') && 'Plus the usual amount',
+  ].filter(Boolean);
+  return parts.length > 0 && h('span', { class: 'for' }, parts.join('. '));
+}
+
+/**
+ * The list on paper: something to shop from if the phones let everyone down.
+ * One each, with room to say who is taking which section, a box for a tick or a
+ * letter, and lines for what was forgotten.
+ */
+function listPaper({ app, who, letter, done, shopping }, departments, { carryOver, atHome, count }) {
+  const now = new Date();
+  const at = `${now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  const row = (l) => h('li', {},
+    h('span', { class: `pen-box ${(who.get(l.ingredientId) ?? []).length > 1 ? 'both' : ''}` }, done(l) && ((who.get(l.ingredientId) ?? []).map((n) => letter.get(n)).filter(Boolean).join('+') || '✓')),
+    h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), lineFor(app, l), l.preference && h('span', { class: 'pref' }, l.preference)),
+    h('span', { class: 'qty' }, formatToBuy(l.qty, l.unit)));
+  const heading = (name) => h('h2', {}, h('span', {}, name), h('span', { class: 'whose' }, 'Who'));
+
+  return h('div', { class: 'on-paper' },
+    h('h1', {}, 'Shopping list'),
+    h('p', { class: 'paper-note' }, `${things(count)} to get. Printed ${at}${shopping ? ', part-way through the shop' : ''}.`),
+    h('div', { class: 'columns' },
+      departments.map((d) => h('div', {},
+        heading(d.category === 'Other' && d.aisles.every((a) => a.aisle === 'Wait list') ? 'Wait list' : sectionOf(d.category)[1]),
+        d.aisles.map((a) => [d.aisles.length > 1 && h('h3', {}, a.aisle), h('ul', {}, a.lines.map(row))]))),
+      carryOver.length > 0 && h('div', {}, h('h2', {}, 'Check at home first'), h('ul', {}, carryOver.map(row))),
+      atHome.length > 0 && h('div', {}, h('h2', {}, 'At home already'), h('ul', {}, atHome.map(row))),
+      h('div', {}, h('h2', {}, 'Also'), h('ul', {}, Array.from({ length: 5 }, () => h('li', { class: 'blank' }, h('span', { class: 'pen-box' }))))),
+      h('p', { class: 'after' }, h('b', {}, 'If the phones let you down: '),
+        'carry on here. Put your letter in the box for each thing you get. Afterwards, tick the same things on one phone before anyone taps Finish shopping.'),
+    ),
+  );
 }
 
 // -- Wait list --------------------------------------------------------------
@@ -267,22 +394,22 @@ export function waitListView(app, { onAction }) {
     const exact = matches.some((i) => i.name.toLowerCase() === text.toLowerCase());
     return (matches.length > 0 || text) && h('ul', { class: 'picker' },
       matches.map((i) => h('li', {},
-        h('span', { class: 'grow' }, i.name),
-        h('button', { onClick: () => onAction('addWait', i.id) }, 'Add'),
+        h('span', { class: 'grow' }, h('span', { class: 'name' }, i.name)),
+        sectionChip(i.category),
+        h('button', { 'aria-label': `Add ${i.name}`, onClick: () => onAction('addWait', i.id) }, 'Add'),
       )),
       // Anything else — bin bags, birthday candles — goes on as typed, on a
       // line of its own under "Wait list" on the shopping list.
       text && !exact && h('li', { class: 'free' },
-        h('span', { class: 'grow' }, `“${text}”`, h('small', {}, ' — not in the ingredient list')),
+        h('span', { class: 'grow' }, h('strong', {}, text), h('span', { class: 'for' }, 'Not an ingredient we know')),
         h('button', { onClick: () => onAction('addWaitText', text) }, 'Add as typed'),
       ),
     );
   };
 
   return h('section', {},
-    h('h1', {}, 'Wait list'),
-    h('p', { class: 'hint' },
-      'Anything running low. It stays here until it is bought or removed — a week ending never clears it.'),
+    pageSign('Wait list', items.length > 0 ? things(items.length) : null),
+    h('p', { class: 'hint' }, 'Anything running low. It stays here until someone buys it or removes it.'),
 
     searchWithResults({
       value: search, placeholder: 'Add something running low', results,
@@ -291,13 +418,17 @@ export function waitListView(app, { onAction }) {
 
     items.length === 0
       ? h('p', { class: 'empty' }, 'Nothing waiting.')
-      : h('ul', { class: 'waitlist' }, items.map((item) => h('li', {},
-          h('span', { class: 'grow' }, item.text ?? ingredients.get(item.ingredientId)?.name ?? item.ingredientId),
-          item.note && h('small', {}, item.note),
-          app.can.canRemoveWaitList && h('button', { onClick: () => onAction('removeWait', item.id) }, 'Remove'),
-        ))),
+      : h('ul', { class: 'waitlist' }, items.map((item) => {
+          const ing = ingredients.get(item.ingredientId);
+          const name = item.text ?? ing?.name ?? item.ingredientId;
+          return h('li', {},
+            h('span', { class: 'grow' }, h('span', { class: 'name' }, name), item.note && h('span', { class: 'for' }, item.note)),
+            sectionChip(ing?.category),
+            app.can.canRemoveWaitList && h('button', { class: 'icon', 'aria-label': `Remove ${name}`, title: `Remove ${name}`,
+              onClick: () => onAction('removeWait', item.id), html: CROSS }));
+        })),
     items.length > 0 && !app.can.canRemoveWaitList && h('p', { class: 'hint' },
-      'Items can be removed once shopping is completed. Anything ticked on the list comes off by itself.'),
+      'Things can be removed once shopping is finished. Anything ticked on the list comes off by itself.'),
   );
 }
 
@@ -325,30 +456,29 @@ export function recipesView(app, { onAction }) {
     let section = null;
     return h('section', {},
       h('div', { class: 'actions' },
-        h('button', { onClick: () => onAction('openRecipe', null) }, '← All recipes'),
+        h('button', { onClick: () => onAction('openRecipe', null) }, 'All recipes'),
         h('button', { onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
         h('button', { onClick: () => onAction('copyRecipe', r.id) }, 'Copy'),
-        typeof navigator !== 'undefined' && navigator.share && h('button', { onClick: () => onAction('shareRecipe', r.id) }, 'Share…'),
+        typeof navigator !== 'undefined' && navigator.share && h('button', { onClick: () => onAction('shareRecipe', r.id) }, 'Share'),
       ),
       app.ui.flash && h('p', { class: 'ok' }, app.ui.flash),
-      h('h1', {}, r.name),
+      h('h1', { class: 'recipe-name' }, r.name),
       h('p', { class: 'hint' },
-        [r.category || 'Uncategorised', `serves ${r.servings}`, r.slowCooker && 'slow cooker', `last chosen ${sinceLabel(history.get(r.id))}`]
-          .filter(Boolean).join(' · ')),
-      r.sourceUrl && h('p', {}, h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener' }, 'Source website ↗')),
+        [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(history.get(r.id))].filter(Boolean).join('. '), '.'),
+      r.sourceUrl && h('p', {}, h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener' }, 'See it on the website it came from')),
       // Cooking from the phone: the screen dimming mid-step was the complaint.
       // Remembered on this device (Setup has the same switch).
       app.wake.supported && h('label', { class: 'keep-awake' },
         h('input', { type: 'checkbox', checked: app.wake.wanted, onChange: (e) => onAction('keepAwake', e.target.checked) }),
         'Keep the screen on while a recipe is open'),
       h('h2', {}, 'Ingredients'),
-      h('ul', {}, (r.lines ?? []).map((l) => {
+      h('ul', { class: 'amounts' }, (r.lines ?? []).map((l) => {
         const ing = ingredients.get(l.ingredientId);
         const heading = l.section && l.section !== section ? h('h3', {}, l.section) : null;
         section = l.section;
         return [heading, h('li', {},
-          h('span', { class: 'grow' }, `${lineAmount(l, ing)} ${ing?.name ?? l.ingredientId}`,
-            l.descriptor && h('small', {}, `, ${l.descriptor}`)),
+          h('b', {}, l.garnish || l.quantity === 0 ? '' : lineAmount(l, ing)),
+          h('span', { class: 'grow' }, ing?.name ?? l.ingredientId, l.descriptor && h('small', {}, `, ${l.descriptor}`)),
         )];
       })),
       r.method?.length > 0 && methodList(r.method),
@@ -365,20 +495,18 @@ export function recipesView(app, { onAction }) {
       all.length === 0 && h('p', { class: 'empty' }, 'No recipes match.'),
       h('ul', { class: 'picker' }, matches.map((r) => h('li', {},
         h('button', { class: 'link grow', onClick: () => onAction('openRecipe', r.id) }, r.name,
-          r.slowCooker && h('small', {}, ' · slow cooker')),
-        h('span', { class: 'since' }, sinceLabel(history.get(r.id))),
+          (r.slowCooker || history.has(r.id)) && h('span', { class: 'since' },
+            [r.slowCooker && 'Slow cooker', history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. '))),
       ))),
       moreHint(matches.length, all.length),
     ];
   };
 
   return h('section', {},
-    h('div', { class: 'title-row' },
-      h('h1', {}, 'Recipes'),
-      app.recipes.raw && h('div', { class: 'actions tight' },
-        h('button', { onClick: () => onAction('importOpen') }, 'Import from website'),
-        h('button', { onClick: () => onAction('newRecipe') }, '+ New recipe'),
-      ),
+    pageSign('Recipes', String(recipes.size)),
+    app.recipes.raw && h('div', { class: 'actions tight' },
+      h('button', { onClick: () => onAction('newRecipe') }, 'New recipe'),
+      h('button', { onClick: () => onAction('importOpen') }, 'Import from a website'),
     ),
     // Never show a saved copy as if it were current (FR-SYNC-2).
     rs.state === 'error' && h('p', { class: 'warn-text' },
@@ -386,7 +514,7 @@ export function recipesView(app, { onAction }) {
     rs.state === 'missing' && h('p', { class: 'warn-text' },
       `There is no recipe file at ${rs.path}. See Setup.`),
     searchWithResults({
-      value: search, placeholder: `Search ${recipes.size} recipes`, results,
+      value: search, placeholder: 'Search recipes', results,
       onSearch: (q) => { app.ui.recipeSearch = q; },
       filter: categoryFilter(recipes, app.ui.recipeCat ?? '', (v) => { app.ui.recipeCat = v; }),
     }),
@@ -403,7 +531,7 @@ function methodList(method) {
   }
   return h('div', {},
     h('h2', {}, 'Method'),
-    groups.map((g) => [g.heading && h('h3', {}, g.heading), h('ol', {}, g.steps.map((t) => h('li', {}, t)))]),
+    groups.map((g) => [g.heading && h('h3', {}, g.heading), h('ol', { class: 'method' }, g.steps.map((t) => h('li', {}, t)))]),
   );
 }
 
@@ -417,8 +545,8 @@ function methodList(method) {
 function importView(app, { onAction }) {
   const im = app.ui.importing;
   return h('section', {},
-    h('div', { class: 'actions' }, h('button', { onClick: () => onAction('importCancel') }, '← All recipes')),
-    h('h1', {}, 'Import a recipe from a website'),
+    h('div', { class: 'actions' }, h('button', { onClick: () => onAction('importCancel') }, 'All recipes')),
+    h('h1', { class: 'recipe-name' }, 'Import a recipe from a website'),
     h('ol', { class: 'steps' },
       h('li', {}, 'Open the recipe on its website.'),
       h('li', {}, 'Tap your ', h('strong', {}, '🛒 Grab Recipe'), ' bookmark — or, if you have not set one up, select the whole page and copy it.'),

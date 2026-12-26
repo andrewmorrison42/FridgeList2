@@ -17,7 +17,7 @@ import { createFakeGraph } from './fakes/graph.js';
 
 const ROOT = new URL('../', import.meta.url);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname.replace(/\/$/, '/index.html').slice(1);
@@ -44,12 +44,17 @@ function hands(page) {
   return {
     page, button,
     tab: (name) => page.locator('nav').getByRole('button', { name, exact: true }).tap(),
-    phase: (name, options) => page.locator('.phase', { hasText: name }).waitFor(options),
-    sees: (text, options) => page.locator('main').getByText(text).first().waitFor(options),
+    planning: (options) => page.locator('.phase[data-phase=draft]').waitFor(options),
+    shopping: (options) => page.locator('.phase[data-phase=open]').waitFor(options),
+    /** What is in the box beside a thing: the letter of whoever ticked it. */
+    async lettered(item, letter) {
+      await page.locator('main li', { hasText: item }).locator('.box', { hasText: new RegExp(`^${letter.replace('+', '\\+')}$`) }).first().waitFor();
+    },
+    sees: (text, options) => page.locator('main').getByText(text).filter({ visible: true }).first().waitFor(options),
     tick: (item) => box(item).tap(),
     ticked: async (item, wanted = true) => {
-      for (let i = 0; i < 100; i++) {
-        if (await box(item).isChecked().catch(() => null) === wanted) return;
+      for (const until = Date.now() + 12000; Date.now() < until;) {
+        if (await box(item).isChecked({ timeout: 500 }).catch(() => null) === wanted) return;
         await page.waitForTimeout(100);
       }
       assert.fail(`${item} is not ${wanted ? 'ticked' : 'unticked'}`);
@@ -57,10 +62,10 @@ function hands(page) {
     async planMeal() {
       await this.tab('Plan');
       await page.getByPlaceholder('Search recipes').fill(MEAL);
-      await page.locator('.picker li', { hasText: MEAL }).first().getByRole('button', { name: 'Add' }).tap();
+      await page.locator('.picker li', { hasText: MEAL }).first().getByRole('button', { name: /^Add/ }).tap();
     },
     async waitFor(item) {
-      await this.tab('Wait');
+      await this.tab('Wait list');
       await page.getByPlaceholder('Add something running low').fill(item);
       await button('Add as typed').tap();
     },
@@ -76,61 +81,78 @@ const p = hands(await alone.newPage());
 const week = {
   'opens': async () => {
     await p.page.goto(HOME);
-    await p.phase('Planning');
+    await p.planning();
   },
   'a meal and a Wait List item reach the shopping list': async () => {
     await p.planMeal();
     await p.waitFor('birthday candles');
-    await p.button('Remove').waitFor();
+    await p.button('Remove birthday candles').waitFor();
     await p.tab('List');
     await p.sees(MEAL);
     await p.sees('birthday candles');
   },
   'while shopping, the Wait List says when an item can be removed, rather than offering to': async () => {
     await p.button('Menu is settled').tap();
-    await p.phase('Shopping');
-    await p.tab('Wait');
-    await p.sees('Items can be removed once shopping is completed');
-    assert.equal(await p.button('Remove').count(), 0);
+    await p.shopping();
+    await p.tab('Wait list');
+    await p.sees('Things can be removed once shopping is finished');
+    assert.equal(await p.button('Remove birthday candles').count(), 0);
     await p.tab('List');
+  },
+  'the menu can still be read in the shop': async () => {
+    await p.tab('Plan');
+    await p.sees(MEAL);
+    assert.equal(await p.button('Cooked').count(), 0);
+    await p.tab('List');
+  },
+  'on paper there is the list, a box to tick and a line for a name, and nothing to tap': async () => {
+    await p.page.emulateMedia({ media: 'print' });
+    const paper = p.page.locator('.on-paper');
+    await paper.getByText('birthday candles').waitFor();
+    assert.ok(await paper.locator('.pen-box').count() > 5);
+    assert.ok(await paper.locator('.whose').count() > 0);
+    assert.equal(await p.page.locator('button:visible, input:visible, .status:visible').count(), 0);
+    await p.page.emulateMedia({ media: null });
+    assert.equal(await paper.isVisible(), false);
   },
   'the shop can be finished with the Wait List item ticked': async () => {
     await p.tick('birthday candles');
-    await p.button('Shopping is completed').tap();
+    await p.button('Finish shopping').tap();
     await p.button('Finish anyway').tap();
-    await p.phase('Planning');
-    await p.tab('Wait');
+    await p.planning();
+    await p.tab('Wait list');
     await p.sees('Nothing waiting.');
   },
   'a meal that has been cooked can be planned again': async () => {
     await p.tab('Plan');
     await p.button('Cooked').tap();
-    await p.page.locator('.sel.cooked').waitFor();
+    await p.page.locator('.meal.cooked').waitFor();
     await p.planMeal();
-    await p.page.locator('.sel.planned').waitFor();
+    await p.page.locator('.meal.planned').waitFor();
     await p.tab('List');
     await p.sees(MEAL);
   },
   'a cooked meal is off the menu once the next shop is finished': async () => {
     await p.tab('Plan');
     await p.button('Cooked').tap();
-    await p.page.locator('.sel.cooked').waitFor();
+    await p.page.locator('.meal.cooked').waitFor();
     await p.button('Menu is settled').tap();
-    await p.button('Shopping is completed').tap();
+    await p.shopping();
+    await p.button('Finish shopping').tap();
     await p.button('Finish anyway').tap();
-    await p.phase('Planning');
+    await p.planning();
     await p.tab('Plan');
-    assert.equal(await p.page.locator('.sel').count(), 0);
+    assert.equal(await p.page.locator('.meal').count(), 0);
   },
   'opens with no signal, with everything still there': async () => {
     await p.waitFor('bin bags');
     await p.page.evaluate(() => navigator.serviceWorker.ready);
     await p.page.reload();                     // now served through the service worker
-    await p.phase('Planning');
+    await p.planning();
     await alone.setOffline(true);
     server.closeAllConnections();
     await p.page.reload();
-    await p.phase('Planning');
+    await p.planning();
     await p.sees('bin bags');
     await alone.close();
   },
@@ -190,15 +212,66 @@ const sharing = {
     dad = await connectedPhone('dad');
     mum = await connectedPhone('mum');
     await dad.page.goto(HOME);
-    await dad.phase('Planning');
+    await dad.planning();
     await dad.waitFor('birthday candles');
     for (const item of ['bin bags', 'light bulbs', 'string', 'matches']) await dad.waitFor(item);
-    await dad.button('Menu is settled').tap();
     await dad.tab('List');
+    await dad.button('Menu is settled').tap();
     await mum.page.goto(HOME);
-    await mum.phase('Shopping', SOON);
+    await mum.shopping(SOON);
     await dad.tick('birthday candles');
     await mum.ticked('birthday candles');
+  },
+  'a name given on the list puts that letter on everything ticked, on every phone': async () => {
+    // Dad had already ticked one: a plain tick until he says who he is.
+    for (const [who, name] of [[dad, 'Andy'], [mum, 'Greta']]) {
+      await who.page.getByPlaceholder('Your name').fill(name);
+      await who.button('Start').tap();
+      await who.page.locator('.roster', { hasText: name }).waitFor();
+      assert.equal(await who.page.getByPlaceholder('Your name').count(), 0);
+    }
+    await dad.lettered('birthday candles', 'A');
+    await mum.lettered('birthday candles', 'A');
+    await mum.page.locator('.roster', { hasText: 'Andy' }).waitFor(SOON);
+  },
+  'when others finish a section, nothing moves under a finger': async () => {
+    // Mum is part-way down the list. Dad finishes the first section, above her.
+    await mum.page.evaluate(() => {
+      const signs = [...document.querySelectorAll('.dept')];
+      scrollTo(0, signs[1].offsetTop - 40);
+    });
+    const spot = () => mum.page.evaluate(() => {
+      const row = [...document.querySelectorAll('.dept')][1].querySelector('li');
+      return [row.dataset.line, Math.round(row.getBoundingClientRect().top)];
+    });
+    const [line, before] = await spot();
+    const first = await dad.page.evaluate(() => {
+      const dept = document.querySelector('.dept').dataset.dept;
+      const ids = app.outstanding().filter((l) => l.category === dept).map((l) => l.ingredientId);
+      ids.forEach((id) => app.setDone(id, true));
+      return dept;
+    });
+    await mum.page.locator(`[data-dept="${first}"].finished`).waitFor();
+    // The section folds to its sign off screen, and she has not moved.
+    await mum.page.waitForFunction((d) => !document.querySelector(`[data-dept="${d}"] li`), first);
+    const [same, after] = await spot();
+    assert.equal(same, line);
+    assert.ok(Math.abs(after - before) <= 1, `moved from ${before} to ${after}`);
+    // A tap on its sign opens it again.
+    await mum.page.evaluate(() => scrollTo(0, 0));
+    await mum.page.locator(`[data-dept="${first}"] > .sign button`).tap();
+    await mum.page.locator(`[data-dept="${first}"] li`).first().waitFor();
+    await mum.page.locator(`[data-dept="${first}"] .box`, { hasText: /^A$/ }).first().waitFor();
+  },
+  'ticked by two people at the same moment, it shows both letters and says so': async () => {
+    const at = (who) => who.page.evaluate(() => app.setDone(app.outstanding().find((l) => l.name === 'matches').ingredientId, true));
+    await Promise.all([at(dad), at(mum)]);
+    for (const who of [dad, mum]) {
+      await who.lettered('matches', 'A+G');
+      await who.sees('Got twice');
+    }
+    await dad.page.evaluate(() => app.setDone(app.list().lines.find((l) => l.name === 'matches').ingredientId, false));
+    await mum.ticked('matches', false);
   },
   'signed out by Microsoft, a phone says so, keeps working, and one tap puts it right': async () => {
     signedOut.add('mum');
@@ -209,7 +282,7 @@ const sharing = {
     await dad.ticked('bin bags', false);
     // Half-way through writing a recipe, too.
     await mum.tab('Recipes');
-    await mum.button('+ New recipe').tap();
+    await mum.button('New recipe').tap();
     await mum.page.locator('.editor .field input').first().fill('Nan\'s scones');
     await mum.button('Sign in again').tap();
     await mum.page.locator('.editor').waitFor();
@@ -223,7 +296,7 @@ const sharing = {
   'opened in a second tab, the first one stops, and nothing ticked in either is lost': async () => {
     dadAgain = hands(await dad.context.newPage());
     await dadAgain.page.goto(HOME);
-    await dadAgain.phase('Shopping');
+    await dadAgain.shopping();
     await dad.sees('Open in another tab');
     await dadAgain.ticked('birthday candles');
     await dadAgain.tick('light bulbs');
@@ -235,7 +308,7 @@ const sharing = {
     for (const item of ['light bulbs', 'string']) await mum.tab('List').then(() => mum.ticked(item));
     const events = written([await deviceId(dad)]);
     assert.equal(new Set(events.map((e) => e.id)).size, events.length);
-    assert.equal(events.filter((e) => e.type === 'line.done').length, 3);
+    for (const item of ['light bulbs', 'string']) await mum.lettered(item, 'A');
   },
   'a tab the phone has put to sleep does not keep anyone out': async () => {
     // It holds the turn and cannot answer. Stood in for by a page that will not.
@@ -248,7 +321,7 @@ const sharing = {
     }));
     dad = { context: dad.context, ...hands(await dad.context.newPage()) };
     await dad.page.goto(HOME);
-    await dad.phase('Shopping', { timeout: 3000 });
+    await dad.shopping({ timeout: 3000 });
     await dad.ticked('string');
   },
   'a phone whose browser forgets everything gets it all back, and overwrites nothing': async () => {
@@ -259,10 +332,11 @@ const sharing = {
       open.onsuccess = () => { open.result.transaction('events', 'readwrite').objectStore('events').clear().onsuccess = done; };
     }));
     await dad.page.reload();
-    await dad.phase('Shopping', SOON);
+    await dad.shopping(SOON);
     await dad.ticked('string');
     await dad.tick('matches');
-    await mum.ticked('matches');
+    // The last thing in its section: on the other phone it folds to its sign.
+    await mum.page.locator('[data-dept="Other"].finished').waitFor();
     assert.notEqual(await deviceId(dad), before);
     assert.deepEqual(written([before]), file);
   },

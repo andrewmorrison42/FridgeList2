@@ -51,3 +51,19 @@ export function formatQuantity(quantity, unit) {
   const n = Number.isInteger(rounded) ? rounded : Number(rounded.toFixed(2));
   return unit === 'qty' ? `${n}` : `${n} ${unit}`;
 }
+
+/**
+ * How much to put in the trolley: whole things, and packs rounded up.
+ *
+ * A recipe needs 0.63 of a capsicum; nobody can buy that, and working it out
+ * is not a job for the aisle. Always up, because short is a spoilt meal and
+ * over is a bit left. A sliver over a whole one (three meals adding up to 2.05
+ * onions) does not buy another.
+ */
+export function formatToBuy(quantity, unit) {
+  const up = (step, slack) => Math.max(step, Math.ceil(quantity / step - slack) * step);
+  if (unit === 'qty') return `${up(1, 0.1)}`;
+  if (quantity >= 1000) return `${Number(up(50, 0.1) / 1000).toFixed(2).replace(/\.?0+$/, '')} ${{ g: 'kg', mL: 'L' }[unit] ?? unit}`;
+  const n = quantity < 10 ? up(1, 0.01) : up(10, 0.05);
+  return n >= 1000 ? formatToBuy(1000, unit) : `${n} ${unit}`;
+}

@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { createDevice } from '../src/core/events.js';
 import { doubleTicked } from '../src/core/merge.js';
-import { toShoppingUnit, scaleForServings, formatQuantity } from '../src/core/units.js';
+import { toShoppingUnit, scaleForServings, formatQuantity, formatToBuy } from '../src/core/units.js';
 import { selections, carryOverTransitions, PLANNED, CARRIED, FLAGGED, COOKED } from '../src/core/carryover.js';
 import { generate, groupForDisplay } from '../src/core/generate.js';
 import { currentShop, nextShopId, permissions, explainRefusal, GENESIS_SHOP } from '../src/core/shop.js';
@@ -48,6 +48,24 @@ describe('units (FR-ING-1)', () => {
     expect(formatQuantity(1013.4, 'g')).toBe('1010 g');
     expect(formatQuantity(2.5, 'qty')).toBe('2.5');
     expect(formatQuantity(63.2, 'g')).toBe('63 g');
+  });
+
+  it('says how much to buy, which is never part of a capsicum', () => {
+    const buy = (q, u) => formatToBuy(q, u);
+    expect([buy(0.625, 'qty'), buy(1.25, 'qty'), buy(2.51, 'qty'), buy(24, 'qty')]).toEqual(['1', '2', '3', '24']);
+    expect(buy(2.05, 'qty')).toBe('2');                  // a sliver over does not buy another
+    expect([buy(6000, 'mL'), buy(1000, 'g'), buy(1250, 'g'), buy(1013.4, 'g')]).toEqual(['6 L', '1 kg', '1.25 kg', '1.05 kg']);
+    expect([buy(62.5, 'g'), buy(104.17, 'mL'), buy(625, 'g'), buy(500, 'g'), buy(2.4, 'g')]).toEqual(['70 g', '110 mL', '630 g', '500 g', '3 g']);
+    expect(buy(996, 'g')).toBe('1 kg');
+  });
+
+  it('never says to buy noticeably less than is needed', () => {
+    fc.assert(fc.property(fc.double({ min: 0.01, max: 20000, noNaN: true }), fc.constantFrom('g', 'mL', 'qty'), (q, unit) => {
+      const [n, u] = formatToBuy(q, unit).split(' ');
+      const bought = Number(n) * (u === 'kg' || u === 'L' ? 1000 : 1);
+      expect(bought).toBeGreaterThan(0);
+      expect(bought).toBeGreaterThanOrEqual(unit === 'qty' ? q - 0.11 : q * 0.99 - 0.02);
+    }));
   });
 });
 

@@ -94,8 +94,8 @@ export function explainRefusal(events, action) {
   const { id, phase } = currentShop(events);
   if (phase === 'open' && ['canEditMenu', 'canGenerate', 'canRemoveLines'].includes(action)) {
     return {
-      reason: `Shopping is still in progress (${id}).`,
-      remedy: 'Mark the shop complete to plan the next one.',
+      reason: 'The menu is locked while the shop is on.',
+      remedy: 'Finish shopping to plan the next one.',
       remedyAction: 'closeShop',
       shopId: id,
     };
@@ -103,7 +103,7 @@ export function explainRefusal(events, action) {
   if (phase === 'draft' && action === 'canTick') {
     return {
       reason: 'Shopping has not started yet.',
-      remedy: 'Lock the menu when everyone has chosen, then start ticking.',
+      remedy: 'Once everyone has chosen, tap Menu is settled and start ticking.',
       remedyAction: 'lockShop',
       shopId: id,
     };

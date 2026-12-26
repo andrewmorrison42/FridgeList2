@@ -12,8 +12,10 @@ export function presencePath(shopId, deviceId) {
   return `shops/${shopId}/presence/${deviceId}.json`;
 }
 
+/** @param {string | () => string} nickname  a function where it may change: a phone can be named mid-shop */
 export function createPresence({ storage, deviceId, nickname, now = () => Date.now() }) {
   let joined = false;
+  const name = () => (typeof nickname === 'function' ? nickname() : nickname);
 
   return {
     get joined() { return joined; },
@@ -36,7 +38,7 @@ export function createPresence({ storage, deviceId, nickname, now = () => Date.n
     /** Its own file, per §4. Nobody writes anyone else's presence. */
     async beat(shopId, { syncStatus = {}, silent = false } = {}) {
       await storage.write(presencePath(shopId, deviceId), JSON.stringify({
-        deviceId, nickname, at: now(), silent,
+        deviceId, nickname: name(), at: now(), silent,
         unsent: syncStatus.unsent ?? 0,
         lastPullAt: syncStatus.lastPullAt ?? null,
       }));

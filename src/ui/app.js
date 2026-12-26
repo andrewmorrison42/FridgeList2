@@ -10,6 +10,7 @@ import { createStore } from '../core/store.js';
 import { doubleTicked, openWaitList } from '../core/merge.js';
 import { currentShop, nextShopId, permissions, explainRefusal } from '../core/shop.js';
 import { cookHistory } from '../core/library.js';
+import { initialsFor } from '../core/initials.js';
 import { selections, carryOverTransitions, COOKED } from '../core/carryover.js';
 import { generate, freeTextId } from '../core/generate.js';
 import { createDevice } from '../core/events.js';
@@ -98,7 +99,7 @@ export async function createApp({ storage } = {}) {
     storage, store, deviceId: identity.id,
     persist: (events) => { saved = Promise.allSettled([saved, persisted.put(events)]); },
   });
-  const presence = createPresence({ storage, deviceId: identity.id, nickname: identity.nickname });
+  const presence = createPresence({ storage, deviceId: identity.id, nickname: () => identity.nickname });
 
   let roster = [];
   let timer = null;
@@ -137,6 +138,10 @@ export async function createApp({ storage } = {}) {
     get staleness() { return staleness(sync.status(), roster); },
     /** Microsoft has ended this phone's sign-in: nothing syncs until the person signs in again. */
     get signInNeeded() { return !!auth?.signInNeeded; },
+    /** Has this phone been given a name? Until then it goes by its random id. */
+    get named() { return identity.nickname !== identity.id; },
+    /** Working with the others, rather than on this phone alone. */
+    get shared() { return !!drive; },
     why: (action) => explainRefusal(store.events, action),
 
     /** The generated list for the current shop, derived — never stored (§5.5). */
@@ -217,7 +222,29 @@ export async function createApp({ storage } = {}) {
 
     setDone(ingredientId, done) {
       const { id } = currentShop(store.events);
-      return record(me().emit('line.done', { shopId: id, ingredientId, done }, 'open'));
+      // Whose tick it is goes with it, so every phone can show the letter — also
+      // one that never saw this phone on the roster, and after it has left.
+      return record(me().emit('line.done',
+        { shopId: id, ingredientId, done, ...(done && app.named ? { by: identity.nickname } : {}) }, 'open'));
+    },
+
+    /**
+     * Who ticked each line in this shop, and the letter for each of them.
+     * A line ticked by a phone nobody has named has a null in its list.
+     * @returns {{ who: Map<ingredientId, (string|null)[]>, letter: Map<name, string> }}
+     */
+    ticks() {
+      const { id } = currentShop(store.events);
+      const prefix = `line:${id}:`;
+      const onRoster = new Map(roster.filter((r) => r.nickname !== r.deviceId).map((r) => [r.deviceId, r.nickname]));
+      if (app.named) onRoster.set(identity.id, identity.nickname);
+      const who = new Map();
+      for (const [key, reg] of store.state) {
+        if (!key.startsWith(prefix) || !key.endsWith(':done') || reg.value !== true) continue;
+        const names = new Map(reg.by.map((e) => [e.dev, e.payload.by ?? onRoster.get(e.dev) ?? null]));
+        who.set(key.slice(prefix.length, -':done'.length), [...new Set(names.values())].sort());
+      }
+      return { who, letter: initialsFor([...onRoster.values(), ...[...who.values()].flat()]) };
     },
 
     dismissCarryOver(ingredientId) {
@@ -268,11 +295,12 @@ export async function createApp({ storage } = {}) {
       const { id } = currentShop(store.events);
       const prefix = `line:${id}:`;
       const names = new Map(roster.map((r) => [r.deviceId, r.nickname]));
-      names.set(identity.id, 'you');
       const out = new Map();
       for (const { key, devices } of doubleTicked(store.events)) {
         if (!key.startsWith(prefix)) continue;
-        out.set(key.slice(prefix.length, -':done'.length), devices.map((d) => names.get(d) ?? 'another phone'));
+        const by = new Map(store.state.get(key).by.map((e) => [e.dev, e.payload.by]));
+        out.set(key.slice(prefix.length, -':done'.length),
+          devices.map((d) => (d === identity.id ? 'you' : by.get(d) ?? names.get(d) ?? 'another phone')));
       }
       return out;
     },
@@ -330,9 +358,10 @@ export async function createApp({ storage } = {}) {
       await Promise.all([saved, sync.stop()]);
     },
 
+    /** Name this phone; an empty name goes back to none. The others see it at the next check. */
     setNickname(name) {
-      local.set('nickname', name);
-      identity.nickname = name;
+      local.set('nickname', name.trim() || null);
+      identity.nickname = name.trim() || identity.id;
     },
 
     setConfig(key, value) {

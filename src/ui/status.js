@@ -1,42 +1,64 @@
-// The header: how current this device is, who else is shopping, and the one
-// action the current phase allows. §8.2, §8.3, FR-SYNC-2, FR-SHOP-4.
+// The header: how much is left, how current this phone is, and who is shopping.
+// Then finishing the shop. §8.2, §8.3, FR-SYNC-2, FR-SHOP-4.
 
 import { h } from './dom.js';
+import { personIn } from '../core/initials.js';
+import { formatToBuy } from '../core/units.js';
+import { groupForDisplay } from '../core/generate.js';
+import { CATEGORIES } from '../core/recipes-format.js';
+import { pageSign, sectionChip } from './sign.js';
+
+const SLIDERS = '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 8h10M20.5 8H23M3 18h2.500M13 18h10"/><circle cx="16.800" cy="8" r="3.500"/><circle cx="9.200" cy="18" r="3.500"/></svg>';
+
+/** How current this phone is, in a few words, claiming no more than it knows. */
+function syncWords(app, s) {
+  // Nothing is shared at all, which "synced" would hide.
+  if (!app.shared) return 'This phone only';
+  if (s.selfStale) return s.selfText.replace(/^./, (c) => c.toUpperCase());
+  if (s.others.some((r) => r.stale)) return 'This phone is up to date';
+  const ageMs = app.sync.status().ageMs;
+  // A brief lag is fine and is stated; a confident-looking lie is the defect.
+  if (ageMs > 20000) return `Up to date ${Math.round(ageMs / 1000)} seconds ago`;
+  return s.others.length > 0 ? 'All phones up to date' : 'Up to date';
+}
 
 export function statusBar(app, { onAction }) {
   const s = app.staleness;
-  const can = app.can;
   const { id, phase } = app.shop;
+  const left = phase === 'open' ? app.outstanding().length : null;
 
-  return h('header', { class: `status ${s.warn ? 'warn' : ''}` },
+  return h('header', { class: 'status' },
     h('div', { class: 'status-row' },
-      h('span', { class: 'phase', title: id },
-        phase === 'draft' ? 'Planning' : phase === 'open' ? 'Shopping' : 'Finished'),
-      // Never present stale data indistinguishably from current data. A brief
-      // lag is fine and is stated; a confident-looking lie is the defect.
-      h('span', { class: `sync ${s.selfStale ? 'stale' : ''}` }, s.selfText),
+      h('span', { class: 'phase', title: id, dataset: { phase } },
+        left === null ? 'Planning' : left === 0 ? 'All got' : `${left} left`),
+      h('span', { class: 'sync' }, syncWords(app, s)),
+      h('button', { class: `icon ${app.ui.tab === 'settings' ? 'on' : ''}`, 'aria-label': 'Setup', title: 'Setup',
+        'aria-current': app.ui.tab === 'settings' ? 'page' : null,
+        onClick: () => onAction('tab', 'settings'), html: SLIDERS }),
     ),
 
-    s.others.length > 0 && h('div', { class: 'roster' },
-      s.others.map((r) => h('span', { class: `who ${r.stale ? 'stale' : ''}` }, r.text)),
-    ),
+    phase === 'open' && app.ui.tab === 'list' && roster(app),
 
     app.signInNeeded
       ? h('div', { class: 'refusal' },
           h('p', {}, 'Microsoft has signed this phone out, as it does about once a day. '
-            + 'Your changes are kept on this phone. Sign in again to share them and see everyone else\'s.'),
+            + 'Your ticks are kept on this phone. Sign in again to share them and see everyone else\'s.'),
           h('button', { class: 'primary', onClick: () => onAction('signIn') }, 'Sign in again'))
-      : s.warnText && h('div', { class: 'warn-text' }, s.warnText),
-
-    h('div', { class: 'actions' },
-      can.canLock && h('button', { class: 'primary', onClick: () => onAction('lock') },
-        'Menu is settled'),
-      can.canTick && !app.presence.joined && h('button', { onClick: () => onAction('join') },
-        "I'm shopping"),
-      can.canClose && h('button', { class: 'primary', onClick: () => onAction('close') },
-        'Shopping is completed'),
-    ),
+      : app.shared && s.warnText && h('div', { class: 'warn-text' }, s.warnText),
   );
+}
+
+/** Who is shopping, and which letter is whose. */
+function roster(app) {
+  const here = app.roster.filter((r) => !r.isSelf || app.named);     // the list asks a phone with no name for one
+  if (here.length === 0) return null;
+  const { letter } = app.ticks();
+  return h('div', { class: 'roster', 'aria-label': 'Shopping now' }, here.map((r) => {
+    const name = r.isSelf ? (app.named ? app.identity.nickname : null) : r.nickname === r.deviceId ? null : r.nickname;
+    return h('span', { class: `who ${r.stale && !r.isSelf ? 'stale' : ''}` },
+      h('b', { class: 'letter', 'aria-hidden': 'true' }, name ? letter.get(name) : '?'),
+      h('span', {}, name ? personIn(name) : r.isSelf ? 'You' : 'No name yet'));
+  }));
 }
 
 /**
@@ -49,45 +71,48 @@ export function statusBar(app, { onAction }) {
 export function refusal(app, action, onAction) {
   const why = app.why(action);
   if (!why) return null;
-  return h('div', { class: 'refusal' },
+  const close = why.remedyAction === 'closeShop';
+  // Outlined, not yellow: nothing is wrong. And the button is not the loudest
+  // thing here, or someone looking up the menu ends the shop for everybody.
+  return h('div', { class: 'notice' },
     h('p', {}, why.reason),
-    h('button', { class: 'primary', onClick: () => onAction(why.remedyAction === 'closeShop' ? 'close' : 'lock') },
-      why.remedy),
+    h('p', { class: 'hint' }, why.remedy),
+    h('button', { onClick: () => onAction(close ? 'close' : 'lock') }, close ? 'Finish shopping' : 'Menu is settled'),
   );
 }
 
 /** Shown before finishing: what nobody ticked, and who might not have synced. */
 export function closeReport(app) {
-  const outstanding = app.outstanding();
+  // In the order of the shop, with the section, for whoever goes back.
+  const outstanding = groupForDisplay(app.outstanding(), { categoryOrder: CATEGORIES }).flatMap((d) => d.aisles.flatMap((a) => a.lines));
   const twice = app.boughtTwice();
   const nameOf = new Map(app.list().lines.map((l) => [l.ingredientId, l.name]));
   const stale = app.roster.filter((r) => r.stale && !r.isSelf);
   const s = app.staleness;
 
   return h('div', { class: 'close-report' },
-    h('h2', {}, 'Before finishing'),
+    pageSign('Finish shopping?'),
 
     outstanding.length === 0
       ? h('p', { class: 'ok' }, 'Everything on the list is ticked.')
       : h('div', {},
-          h('p', {}, `${outstanding.length} item(s) nobody has ticked:`),
-          h('ul', {}, outstanding.map((l) => h('li', {}, l.name))),
+          h('p', { class: 'ok' }, outstanding.length === 1 ? 'Nobody has ticked this:' : `Nobody has ticked these ${outstanding.length}:`),
+          h('ul', {}, outstanding.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), sectionChip(l.category), h('span', { class: 'qty' }, formatToBuy(l.qty, l.unit))))),
         ),
 
     // Informational only (FR-SYNC-4.2): nothing to decide, but worth a look
     // in the trolleys before the receipt.
-    twice.size > 0 && h('div', { class: 'twice-report' },
-      h('p', {}, 'Ticked on more than one phone — you may have two:'),
-      h('ul', {}, [...twice].map(([ing, who]) =>
-        h('li', {}, nameOf.get(ing) ?? ing, ' ', h('small', {}, `(${who.join(' and ')})`)))),
+    twice.size > 0 && h('div', { class: 'caution twice-report' },
+      h('p', {}, 'Ticked on more than one phone, so you may have two:'),
+      [...twice].map(([ing, who]) => h('p', {}, `${nameOf.get(ing) ?? ing}: ${who.map((w) => (w === 'you' ? w : personIn(w))).join(' and ')}`)),
     ),
 
     // Informed override, never a silent one, and never a hard block a flat
     // battery can strand you behind.
     stale.length > 0 && h('p', { class: 'warn-text' },
-      `${stale.map((r) => `${r.nickname}'s device hasn't checked in for ${Math.round(r.ageMs / 60000)} minutes`).join('; ')}.`),
+      `${stale.map((r) => `${personIn(r.nickname)}'s phone has not been heard from for ${Math.max(1, Math.round(r.ageMs / 60000))} min`).join('. ')}. It may have ticks that are not here yet.`),
 
-    s.selfStale && h('p', { class: 'warn-text' },
-      'Your own device is not up to date, so this report may be wrong.'),
+    app.shared && s.selfStale && h('p', { class: 'warn-text' },
+      'This phone is not up to date, so this may be wrong.'),
   );
 }

@@ -24,17 +24,22 @@ export const FLAGGED = 'flagged';
  * it"): having been cooked or carried over *before* it was planned again is
  * about the earlier time, and no longer counts. Without that, a recipe cooked
  * once stayed Cooked for good, and its ingredients never reached the list again.
+ *
+ * A cooked meal stays on the menu, as cooked, until the next shop is finished —
+ * it should not vanish under the finger that marked it — and then leaves.
  */
 export function selections(events) {
   const state = merge(events);
   const out = new Map();
   const plannings = new Map();         // recipeId → the planning event(s) that stand
 
-  /** Is this said about the meal as it is planned now, not about an earlier time? */
-  const stillCounts = (reg, recipeId) => reg.by.some((e) =>
+  /** What is said about the meal as it is planned now, not about an earlier time. */
+  const about = (reg, recipeId) => reg.by.filter((e) =>
     !plannings.get(recipeId).some((planned) => happenedBefore(e, planned)));
+  const finishes = [];                 // every "Shopping is completed"
 
   for (const [key, reg] of state) {
+    if (/^shop:[^:]+:closed$/.test(key) && reg.value === true) finishes.push(...reg.by);
     const m = /^menu:([^:]+):present$/.exec(key);
     if (!m) continue;
     const [, recipeId] = m;
@@ -56,9 +61,13 @@ export function selections(events) {
   for (const [key, reg] of state) {
     if (reg.value !== true) continue;
     const cooked = /^menu:([^:]+):cooked$/.exec(key);
-    if (cooked && out.has(cooked[1]) && stillCounts(reg, cooked[1])) out.get(cooked[1]).cooked = true;
+    if (cooked && out.has(cooked[1])) {
+      const cookings = about(reg, cooked[1]);
+      if (cookings.length > 0) out.get(cooked[1]).cooked = true;
+      if (cookings.some((e) => finishes.some((finish) => happenedBefore(e, finish)))) out.delete(cooked[1]);
+    }
     const carried = /^menu:([^:]+):carried:(.+)$/.exec(key);
-    if (carried && out.has(carried[1]) && stillCounts(reg, carried[1])) out.get(carried[1]).carriedInto.add(carried[2]);
+    if (carried && out.has(carried[1]) && about(reg, carried[1]).length > 0) out.get(carried[1]).carriedInto.add(carried[2]);
   }
 
   for (const sel of out.values()) sel.status = statusOf(sel);

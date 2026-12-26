@@ -31,7 +31,7 @@ It is guaranteed structurally, not by care:
 ```sh
 npm install          # dev dependencies only — the app itself has none
 npm test             # ~8,500 generated scenarios plus worked examples
-npm run test:browser # a week in a real browser; needs Chrome
+npm run test:browser # one phone, then two, in a real browser; needs Chrome
 python3 -m http.server 8099    # or any static server
 open http://localhost:8099/
 ```
@@ -114,6 +114,14 @@ The app writes its own files into `state/` and `shops/` inside the folder, and
 reads the recipes from `recipes-data.json` there (see Recipes below). The
 earlier app's other files are left alone. Everything is plain JSON you can
 read, copy or back up by hand.
+
+**Signing in again.** Microsoft signs a phone out about once a day; that is its
+rule for any app that is only a web page. The app then says so and shows **Sign
+in again**. One tap is usually enough. Until then the phone goes on working, and
+sends its changes afterwards.
+
+**One tab at a time.** If the app is open in two tabs on a phone, the one opened
+last is the one in use. The other says so and offers **Use this one**.
 
 **About the permission.** `Files.ReadWrite.All` is what lets a person open a
 folder someone else owns; `Files.ReadWrite` covers only their own files. It

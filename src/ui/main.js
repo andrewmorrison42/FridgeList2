@@ -2,6 +2,7 @@
 // reaches it — FR-SYNC-7, §11.1.
 
 import { createApp } from './app.js';
+import { takeTurn } from './turn.js';
 import { local } from '../data/persist.js';
 import { h, clear } from './dom.js';
 import { statusBar, closeReport } from './status.js';
@@ -43,6 +44,29 @@ export function failure(err, app = null) {
       }, 'Disconnect OneDrive'),
     ),
   );
+}
+
+/** What a tab shows once the app has been opened in another one (turn.js). */
+const elsewhere = (useThisOne) => h('main', { class: 'failure' },
+  h('h1', {}, 'Open in another tab'),
+  h('p', {}, 'The Fridge List works in one tab at a time, so that no change gets lost. '
+    + 'Everything you entered here is kept.'),
+  h('div', { class: 'actions' }, h('button', { class: 'primary', onClick: useThisOne }, 'Use this one')));
+
+/**
+ * What is on the screen, kept across leaving the page and coming back — to sign
+ * in, or to take over from another tab. Chiefly a half-written recipe.
+ */
+const SCREEN = 'fridgelist.screen';
+function keepScreen({ tab, openRecipe, draft, importing }) {
+  try { sessionStorage.setItem(SCREEN, JSON.stringify({ tab, openRecipe, importing, draft: draft && { ...draft, saving: false } })); } catch { /* private window */ }
+}
+function keptScreen() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(SCREEN) ?? '{}');
+    sessionStorage.removeItem(SCREEN);
+    return kept;
+  } catch { return {}; }
 }
 
 /**
@@ -89,8 +113,23 @@ function printOnly(cls) {
 }
 
 export async function mount(root, { storage } = {}) {
-  const app = await createApp({ storage });
-  app.ui = { tab: location.hash.slice(1) || 'list', search: '', confirmingClose: false, hideDone: local.get('hideDone', false) };
+  // Before anything is read: what this tab remembers must be what the last one
+  // left, and only one may add to it.
+  let app = null;
+  let lost = false;
+  const useThisOne = () => { if (app?.ui) keepScreen(app.ui); location.reload(); };
+  await takeTurn({
+    onLost: async () => {
+      lost = true;
+      clear(root).append(elsewhere(useThisOne));
+      await app?.stop();
+    },
+  });
+  // Coming back to this tab is choosing it.
+  document.addEventListener('visibilitychange', () => { if (lost && document.visibilityState === 'visible') useThisOne(); });
+
+  app = await createApp({ storage });
+  app.ui = { tab: location.hash.slice(1) || 'list', search: '', confirmingClose: false, hideDone: local.get('hideDone', false), ...keptScreen() };
 
   const onAction = async (action, ...args) => {
     if (action !== 'printMenu') document.body.classList.remove('print-menu');   // see printOnly
@@ -136,8 +175,8 @@ export async function mount(root, { storage } = {}) {
         break;
       case 'cancelClose': app.ui.confirmingClose = false; break;
       case 'signIn':
-        try { await app.connect(); }
-        catch (err) { app.config.authError = err.message; }
+        try { keepScreen(app.ui); await app.connect(); }
+        catch (err) { keptScreen(); app.config.authError = err.message; }
         break;
       case 'signOut':    app.disconnect(); location.reload(); break;
       case 'syncNow':    await app.refresh({ force: true }); break;
@@ -295,6 +334,7 @@ export async function mount(root, { storage } = {}) {
   };
 
   function render() {
+    if (lost) return;                      // another tab has the app now
     const scroll = app.ui.scrollTo ?? window.scrollY;
     app.ui.scrollTo = null;
     try {
@@ -367,12 +407,17 @@ export async function mount(root, { storage } = {}) {
   window.addEventListener('scroll', quiet, { passive: true });
   app.store.subscribe(background);
   app.recipes.subscribe(background);
+  if (lost) { await app.stop(); return app; }
   app.start(background);
   render();
   // Which folder this account reaches — its own, or someone's through a
   // shortcut — shown in Setup, and the reason if none.
   app.checkFolder({ refresh: false }).then(background, () => {});
 
-  window.addEventListener('hashchange', () => onAction('tab', location.hash.slice(1) || 'list'));
+  // The Back button. Tapping a tab changes the address too, and is done already.
+  window.addEventListener('hashchange', () => {
+    const tab = location.hash.slice(1) || 'list';
+    if (tab !== app.ui.tab) onAction('tab', tab);
+  });
   return app;
 }

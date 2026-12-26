@@ -59,6 +59,7 @@ export function createSync({ storage, store, deviceId, now = () => Date.now(), p
   let lastPushAt = null;
   let pullError = null;
   let pushError = null;
+  let stopped = false;
 
   /** Record a locally created event: local state first, upload afterwards. */
   function record(events) {
@@ -84,6 +85,7 @@ export function createSync({ storage, store, deviceId, now = () => Date.now(), p
     let pushed = 0;
     let failed = null;
     for (const path of paths) {
+      if (stopped) break;
       const events = ownEventsFor(path);
       try {
         await storage.write(path, events.map((e) => JSON.stringify(e)).join('\n'));
@@ -205,6 +207,15 @@ export function createSync({ storage, store, deviceId, now = () => Date.now(), p
   }
 
   /**
+   * Upload nothing more, because another tab now writes this device's file.
+   * Settles when any cycle under way is over.
+   */
+  async function stop() {
+    stopped = true;
+    await running;
+  }
+
+  /**
    * Poll fast while shopping, lazily otherwise. Ticks propagate in a few
    * seconds; a recipe edit at the kitchen table is not urgent. §7.3.
    */
@@ -212,5 +223,5 @@ export function createSync({ storage, store, deviceId, now = () => Date.now(), p
     return currentShop(store.events).phase === 'open' ? 3000 : 15000;
   }
 
-  return { record, push, pull, tick, status, intervalMs, pathFor };
+  return { record, push, pull, tick, stop, status, intervalMs, pathFor };
 }

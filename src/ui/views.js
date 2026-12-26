@@ -406,7 +406,11 @@ export function waitListView(app, { onAction }) {
 
   return h('section', {},
     pageSign('Wait list', items.length > 0 ? things(items.length) : null),
-    h('p', { class: 'hint' }, 'Anything running low. It stays here until someone buys it or removes it.'),
+    // Said at the top, before anyone goes looking for a way to remove something
+    // (FR-WAIT-2). Under the last item, it was missed.
+    app.can.canRemoveWaitList
+      ? h('p', { class: 'hint' }, 'Anything running low. It stays here until someone buys it or removes it.')
+      : h('p', { class: 'locked' }, 'During a shop you can add things, but not remove them until it is finished. Anything ticked comes off by itself.'),
 
     searchWithResults({
       value: search, placeholder: 'Add something running low', results,
@@ -424,8 +428,6 @@ export function waitListView(app, { onAction }) {
             app.can.canRemoveWaitList && h('button', { class: 'icon', 'aria-label': `Remove ${name}`, title: `Remove ${name}`,
               onClick: () => onAction('removeWait', item.id), html: CROSS }));
         })),
-    items.length > 0 && !app.can.canRemoveWaitList && h('p', { class: 'hint' },
-      'Things can be removed once shopping is finished. Anything ticked on the list comes off by itself.'),
   );
 }
 

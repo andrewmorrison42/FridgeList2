@@ -110,14 +110,14 @@ describe('P5 — compaction safety (§7.5)', () => {
 });
 
 describe('P6 — phase integrity (FR-SHOP-3, §5.9)', () => {
-  it('the open phase permits nothing that could take a tick away', () => {
+  it('the open phase permits no destructive operation', () => {
     expect(isPermitted('menu.selection', 'open', { present: true })).toBe(false);
     expect(isPermitted('menu.selection', 'open', { present: false })).toBe(false);
     expect(isPermitted('line.suppressed', 'open', { suppressed: true })).toBe(false);
+    expect(isPermitted('waitlist.item', 'open', { present: false })).toBe(false);
 
     expect(isPermitted('line.added', 'open', { present: true })).toBe(true);
     expect(isPermitted('waitlist.item', 'open', { present: true })).toBe(true);
-    expect(isPermitted('waitlist.item', 'open', { present: false })).toBe(true);      // not a line: see §5.9
     expect(isPermitted('line.done', 'open', { done: true })).toBe(true);
     expect(isPermitted('menu.cooked', 'open', { cooked: true })).toBe(true);
   });

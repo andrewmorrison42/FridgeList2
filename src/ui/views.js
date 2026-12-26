@@ -5,7 +5,7 @@
 // pull-to-refresh anywhere in this app.
 
 import { h } from './dom.js';
-import { groupForDisplay, freeTextId } from '../core/generate.js';
+import { groupForDisplay } from '../core/generate.js';
 import { formatToBuy } from '../core/units.js';
 import { lastHad } from '../core/library.js';
 import { personIn } from '../core/initials.js';
@@ -382,7 +382,6 @@ function listPaper({ app, who, letter, done, shopping }, departments, { carryOve
 export function waitListView(app, { onAction }) {
   const { ingredients } = app.library;
   const items = app.waitList();
-  const { who } = app.ticks();
   const search = app.ui.waitSearch ?? '';
   const results = (q) => {
     const text = q.trim();
@@ -422,11 +421,11 @@ export function waitListView(app, { onAction }) {
           return h('li', {},
             h('span', { class: 'grow' }, h('span', { class: 'name' }, name), item.note && h('span', { class: 'for' }, item.note)),
             sectionChip(ing?.category),
-            // Ticked in this shop, it is bought, and comes off when the shop is finished.
-            who.has(item.ingredientId ?? freeTextId(item.text)) ? h('span', { class: 'for' }, 'In the trolley')
-              : app.can.canRemoveWaitList && h('button', { class: 'icon', 'aria-label': `Remove ${name}`, title: `Remove ${name}`,
-                onClick: () => onAction('removeWait', item.id), html: CROSS }));
+            app.can.canRemoveWaitList && h('button', { class: 'icon', 'aria-label': `Remove ${name}`, title: `Remove ${name}`,
+              onClick: () => onAction('removeWait', item.id), html: CROSS }));
         })),
+    items.length > 0 && !app.can.canRemoveWaitList && h('p', { class: 'hint' },
+      'Things can be removed once shopping is finished. Anything ticked on the list comes off by itself.'),
   );
 }
 

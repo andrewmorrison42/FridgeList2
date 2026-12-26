@@ -1,6 +1,6 @@
 {
   "name": "fridgelist",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "type": "module",
   "description": "The Fridge List — household meal planning and shopping list",

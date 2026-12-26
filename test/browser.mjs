@@ -91,22 +91,13 @@ const week = {
     await p.sees(MEAL);
     await p.sees('birthday candles');
   },
-  'while shopping, something can be taken off the Wait List, unless it is in the trolley': async () => {
+  'while shopping, the Wait List says when an item can be removed, rather than offering to': async () => {
     await p.button('Menu is settled').tap();
     await p.shopping();
     await p.tab('Wait list');
-    await p.waitFor('string');
-    await p.button('Remove string').tap();
-    await p.button('Remove string').waitFor({ state: 'detached' });
-    await p.tab('List');
-    assert.equal(await p.page.locator('main li', { hasText: /^string/i }).count(), 0);
-    await p.tick('birthday candles');
-    await p.tab('Wait list');
-    await p.sees('In the trolley');
+    await p.sees('Things can be removed once shopping is finished');
     assert.equal(await p.button('Remove birthday candles').count(), 0);
     await p.tab('List');
-    await p.page.locator('[data-dept="Other"] > .sign button').tap();      // finished, so folded: open it
-    await p.tick('birthday candles');
   },
   'the menu can still be read in the shop': async () => {
     await p.tab('Plan');

@@ -207,31 +207,14 @@ describe('a cooked meal leaves the menu by itself (FR-MENU-2)', () => {
 });
 
 describe('the Wait List while shopping (§5.9)', () => {
-  it('can be added to and removed from, and what is removed leaves the shopping list too', async () => {
+  it('can be added to but not removed from, and the app knows it', async () => {
     const h = await household();
     h.app.addWaitListText('bin bags');
+    expect(h.app.can.canRemoveWaitList).toBe(true);
     h.settle();
-    h.app.addWaitListText('string');
-    expect(h.app.can).toMatchObject({ canAddWaitList: true, canRemoveWaitList: true });
-    h.app.removeWaitList(h.app.waitList().find((i) => i.text === 'bin bags').id);
-    expect(h.app.waitList().map((i) => i.text)).toEqual(['string']);
-    expect(h.lineFor('bin bags')).toBeFalsy();
-    expect(h.lineFor('string')).toBeTruthy();
+    expect(h.app.can).toMatchObject({ canAddWaitList: true, canRemoveWaitList: false });
     await h.app.closeShop();
-    expect(h.app.waitList().map((i) => i.text)).toEqual(['string']);      // not bought, so it waits
-  });
-
-  it('leaves the line, and its tick, when a meal needs the same thing', async () => {
-    const h = await household();
-    h.app.planRecipe('laksa', 4);
-    const prawns = h.lineFor('Prawns');
-    h.app.addWaitList(prawns.ingredientId);
-    h.settle();
-    h.tick('Prawns');
-    h.app.removeWaitList(h.app.waitList()[0].id);
-    expect(h.app.waitList()).toEqual([]);
-    expect(h.lineFor('Prawns').qty).toBe(prawns.qty);
-    expect(h.app.outstanding().map((l) => l.name)).not.toContain('Prawns');
+    expect(h.app.can.canRemoveWaitList).toBe(true);
   });
 });
 
@@ -271,32 +254,6 @@ describe('two phones, taking turns', () => {
     for (const h of [a, b]) {
       expect(h.status('laksa')).toBe(PLANNED);
       expect(h.lineFor('Noodles')).toBeTruthy();
-    }
-  });
-
-  it('removed from the Wait List on one phone while ticked on another, no tick is lost and both agree', async () => {
-    // Why this may be done during a shop at all (§5.9): whichever way round the
-    // two arrive, the item leaves the Wait List, and the tick is still a tick.
-    for (const first of ['a', 'b']) {
-      const { a, b, share } = await couple();
-      a.app.addWaitListText('bin bags');
-      a.app.planRecipe('laksa', 4);
-      a.settle();
-      await share();
-      const line = a.lineFor('bin bags').ingredientId;
-      a.app.removeWaitList(a.app.waitList()[0].id);         // neither has seen the other
-      b.tick('bin bags');
-      b.tick('Prawns');
-      await (first === 'a' ? a : b).app.sync.tick();
-      await share();
-      for (const h of [a, b]) {
-        expect(h.app.store.get(`line:shop-0001:${line}:done`)).toBe(true);
-        expect(h.app.waitList()).toEqual([]);
-        expect(h.app.outstanding().map((l) => l.name)).toEqual(expect.not.arrayContaining(['bin bags', 'Prawns']));
-      }
-      await a.app.closeShop();
-      await share();
-      for (const h of [a, b]) expect(h.app.waitList()).toEqual([]);
     }
   });
 

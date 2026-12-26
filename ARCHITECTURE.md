@@ -471,26 +471,12 @@ exactly with the risk:
 | Regeneration | yes | **does not run** |
 | Line addition | yes | yes (FR-SHOP-1) |
 | Wait List addition | yes | yes — deliberate and purely additive |
-| Wait List removal | yes | yes — see below (0.8.2) |
 | Tick / untick | n/a | yes (§5.4) |
 | Mark cooked | yes | yes (FR-MENU-2 — not a menu change) |
 
-Read the `open` column: **nothing in it removes a line or a meal.** The merge
-engine's hardest case — a removal racing a tick — cannot arise, because such
+Read the `open` column: **there is no destructive operation in it at all.** The
+merge engine's hardest case — a removal racing a tick — cannot arise, because
 removals do not exist in the only window where ticks do.
-
-**Taking an item off the Wait List is the one removal allowed** (0.8.2,
-FR-WAIT-2). It says "we do not need this after all" about something someone
-asked for, not about a line, and it cannot cost anyone a tick:
-
-- It writes to the item, never to a line, so no tick is touched. If a meal or a
-  staple needs the same thing, that line and its tick stay.
-- If one phone removes it while another ticks it, both are true whichever
-  arrives first: it is bought, and it is off the Wait List. Finishing the shop
-  would have done the same. All that differs is that a line already in the
-  trolley stops being shown.
-- A phone that has seen the tick does not offer to remove it. It says "In the
-  trolley".
 
 This is worth stating plainly, because it reorders the design's own priorities:
 **the phase lock does more for tick durability than the merge rules do.** The
@@ -1239,7 +1225,7 @@ hold in every one.
 | **P3** | **Addition durability.** A menu selection or Wait List item, once added, is present on every device until an explicit causally-later removal. | FR-SYNC-1, FR-WAIT-2 |
 | **P4** | **Regeneration safety.** Regenerating at any point, any number of times, with any inputs, never changes any existing line's `done` state. | FR-SHOP-2, D2 |
 | **P5** | **Compaction safety.** `merge(compact(E)) == merge(E)` for every event set E. Compaction can never change an outcome. | §5.8 property 2 |
-| **P6** | **Phase integrity.** No event removing a line or a menu selection is ever valid against a shop in the `open` phase. Generated scenarios attempt them; the engine must reject every one. | FR-SHOP-3, §5.9 |
+| **P6** | **Phase integrity.** No removal event of any kind — line, menu selection, or Wait List item — is ever valid against a shop in the `open` phase. Generated scenarios attempt them; the engine must reject every one. | FR-SHOP-3, §5.9 |
 | **P7** | **Single shop.** No sequence of events, under any interleaving, produces two shops simultaneously not `closed`, or forks the shop chain into two successor ids. | SRS §2, §8.1 |
 | **P8** | **Wait List closure.** A Wait List item whose line was **done** at close is absent from the Wait List afterwards; one whose line was not done is still present. | FR-LIST-7, FR-WAIT-2 |
 

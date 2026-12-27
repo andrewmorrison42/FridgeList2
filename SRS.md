@@ -132,7 +132,8 @@ stable — do not renumber; deprecate instead.
   operation. *(URS §8)*
 - **FR-REC-6.** For an ingredient bought by number, a recipe line's
   quantity shall be the number to buy, and what the cook measures (a
-  spoonful, a weight) shall be kept with the line as text. The two shall
+  spoonful, a weight) shall be kept with the line as text that says it is
+  what to use ("use 1 TBsp"). The two shall
   never be read as each other, on any route by which a line is made or
   changed. *(FR-ING-1)*
 - **FR-REC-7.** Before the system changes many recipes at once, it shall

@@ -26,14 +26,14 @@ const rowOf = (draft, name) => draft.rows.find((r) => !isHeading(r) && r.name ==
 describe('the recipe editor, for a food bought by number', () => {
   it('opens a spoonful as a number to buy, with the spoonful in How used', () => {
     const row = rowOf(recipeToDraft(seed, PENNE), LEMON);
-    expect(row).toMatchObject({ qty: '1', unit: 'qty', descriptor: '1 TBsp', was: 20 });
-    expect(rowOf(recipeToDraft(seed, 'fish-laksa'), 'Garlic')).toMatchObject({ qty: '4', descriptor: '1 TBsp' });
+    expect(row).toMatchObject({ qty: '1', unit: 'qty', descriptor: 'use 1 TBsp', was: 20 });
+    expect(rowOf(recipeToDraft(seed, 'fish-laksa'), 'Garlic')).toMatchObject({ qty: '4', descriptor: 'use 1 TBsp' });
   });
 
   it('saves what it shows, and touches no other line', () => {
     const src = fresh();
     const { source } = applyDraft(src, recipeToDraft(src, PENNE));
-    expect(line(source, PENNE, LEMON)).toEqual({ ingredientName: LEMON, quantity: '1', unit: 'qty', descriptor: '1 TBsp' });
+    expect(line(source, PENNE, LEMON)).toEqual({ ingredientName: LEMON, quantity: '1', unit: 'qty', descriptor: 'use 1 TBsp' });
     const rest = (s) => recipe(s, PENNE).ingredients.filter((l) => ![LEMON, 'Thyme'].includes(l.ingredientName));
     expect(rest(source)).toEqual(rest(seed));
   });
@@ -43,10 +43,10 @@ describe('the recipe editor, for a food bought by number', () => {
     line(src, PENNE, LEMON).descriptor = 'juiced';
     src = applyDraft(src, recipeToDraft(src, PENNE)).source;
     const draft = recipeToDraft(src, PENNE);
-    expect(rowOf(draft, LEMON)).toMatchObject({ qty: '1', descriptor: '1 TBsp, juiced' });
+    expect(rowOf(draft, LEMON)).toMatchObject({ qty: '1', descriptor: 'use 1 TBsp, juiced' });
     rowOf(draft, LEMON).qty = '2';
     src = applyDraft(src, draft).source;
-    expect(line(src, PENNE, LEMON)).toMatchObject({ quantity: '2', unit: 'qty', descriptor: '1 TBsp, juiced' });
+    expect(line(src, PENNE, LEMON)).toMatchObject({ quantity: '2', unit: 'qty', descriptor: 'use 1 TBsp, juiced' });
   });
 
   it('leaves flour and oil measured as they were', () => {
@@ -56,7 +56,27 @@ describe('the recipe editor, for a food bought by number', () => {
   it('reads on the recipe page and when copied as both', () => {
     const src = fresh();
     const { source } = applyDraft(src, recipeToDraft(src, PENNE));
-    expect(recipeToText(source, recipe(source, PENNE))).toContain('1 Lemon (fresh), 1 TBsp');
+    expect(recipeToText(source, recipe(source, PENNE))).toContain('1 Lemon (fresh), use 1 TBsp');
+  });
+});
+
+describe('a measure typed in How used, for a food bought by number', () => {
+  const saved = (name, note) => {
+    const draft = recipeToDraft(seed, null);
+    Object.assign(draft, { name: 'Test', method: 'Cook.' });
+    draft.rows.push({ ...blankRow(), name, qty: '1', descriptor: note });
+    const { source, recipeId } = applyDraft(fresh(), draft);
+    return recipe(source, recipeId).ingredients[0].descriptor;
+  };
+
+  it('is saved as what to use, so it cannot be taken for what to buy', () => {
+    for (const note of ['1 TBsp', '1/2 cup', '1 ½ cups, grated', '420g', '2 teaspoons', '1.5 kg']) expect(saved(LEMON, note)).toBe(`use ${note}`);
+  });
+  it('is left as typed when it says so already, or is not a measure', () => {
+    for (const note of ['use 1 TBsp', 'Use ½ cup', 'finely grate rind', '3 large', '2 halves', '1 long strip']) expect(saved(LEMON, note)).toBe(note);
+  });
+  it('is left alone on a food bought by weight, where the note says how many', () => {
+    expect(saved('Potatoes', '1 cup, diced')).toBe('1 cup, diced');
   });
 });
 
@@ -64,16 +84,16 @@ describe('choosing the ingredient for a line that has its measure already', () =
   const settled = (name, qty, unit) => { const row = { ...blankRow(), name, qty, unit }; settleRow(seed, row); return row; };
 
   it('a website\'s spoonful of a counted food becomes a number and a note', () => {
-    expect(settled('Garlic', '1', 'TBsp')).toMatchObject({ qty: '4', unit: 'qty', descriptor: '1 TBsp' });
-    expect(settled(LEMON, '½', 'cup')).toMatchObject({ qty: '3', unit: 'qty', descriptor: '½ cup' });
+    expect(settled('Garlic', '1', 'TBsp')).toMatchObject({ qty: '4', unit: 'qty', descriptor: 'use 1 TBsp' });
+    expect(settled(LEMON, '½', 'cup')).toMatchObject({ qty: '3', unit: 'qty', descriptor: 'use ½ cup' });
   });
 
   it('a website\'s 400 g tin becomes one tin, not 400', () => {
-    expect(settled('Chickpeas (can)', '400', 'g')).toMatchObject({ qty: '1', unit: 'qty', descriptor: '400 g' });
+    expect(settled('Chickpeas (can)', '400', 'g')).toMatchObject({ qty: '1', unit: 'qty', descriptor: 'use 400 g' });
     const draft = draftFromImport(seed, { name: 'Dahl', ingredients: ['400g chickpeas (can)'], method: ['Cook.'] });
     draft.rows[0].name = 'Chickpeas (can)';
     const { source, recipeId } = applyDraft(fresh(), draft);
-    expect(line(source, recipeId, 'Chickpeas (can)')).toMatchObject({ quantity: '1', unit: 'qty', descriptor: '400 g' });
+    expect(line(source, recipeId, 'Chickpeas (can)')).toMatchObject({ quantity: '1', unit: 'qty', descriptor: 'use 400 g' });
   });
 
   it('gives the measure back when typing goes on to a food that is measured', () => {
@@ -89,10 +109,10 @@ describe('choosing the ingredient for a line that has its measure already', () =
   it('settling twice changes nothing more, and an amount typed since is kept', () => {
     const row = settled('Garlic', '1', 'TBsp');
     settleRow(seed, row);
-    expect(row).toMatchObject({ qty: '4', descriptor: '1 TBsp' });
+    expect(row).toMatchObject({ qty: '4', descriptor: 'use 1 TBsp' });
     row.qty = '6';
     settleRow(seed, row);
-    expect(row).toMatchObject({ qty: '6', unit: 'qty', descriptor: '1 TBsp' });
+    expect(row).toMatchObject({ qty: '6', unit: 'qty', descriptor: 'use 1 TBsp' });
   });
 });
 
@@ -119,8 +139,8 @@ describe('correcting the recipe file', () => {
   it('writes the number to buy with the measure beside it, and nothing else in the file moves', () => {
     const { source, changed } = applyCorrections(seed);
     expect(changed).toBe(117);
-    expect(line(source, PENNE, LEMON)).toEqual({ ingredientName: LEMON, quantity: '1', unit: 'qty', descriptor: '1 TBsp' });
-    expect(line(source, 'nachos', 'Kidney beans (tin)')).toMatchObject({ quantity: '1', unit: 'qty', descriptor: '420 g' });
+    expect(line(source, PENNE, LEMON)).toEqual({ ingredientName: LEMON, quantity: '1', unit: 'qty', descriptor: 'use 1 TBsp' });
+    expect(line(source, 'nachos', 'Kidney beans (tin)')).toMatchObject({ quantity: '1', unit: 'qty', descriptor: 'use 420 g' });
     expect(line(source, 'pfeffernusse', 'Cloves (ground)')).toMatchObject({ quantity: 4, unit: 'g', displayQty: '¾', displayUnit: 'tsp' });
     // Everything not on the list, line for line.
     const listed = new Set(CORRECTIONS.map(([id, name]) => `${id}|${name}`));
@@ -156,7 +176,33 @@ describe('correcting the recipe file', () => {
     const src = fresh();
     Object.assign(recipe(src, 'sweet-and-sour-chicken'), { ingredients: [{ quantity: '½', unit: 'qty', ingredientName: 'Garlic' }] });
     const { source } = applyCorrections(src);
-    expect(line(source, 'sweet-and-sour-chicken', 'Garlic')).toEqual({ quantity: '1', unit: 'qty', ingredientName: 'Garlic', descriptor: '½ tsp' });
+    expect(line(source, 'sweet-and-sour-chicken', 'Garlic')).toEqual({ quantity: '1', unit: 'qty', ingredientName: 'Garlic', descriptor: 'use ½ tsp' });
+  });
+
+  it('rewords a measure already in a note, on the list or not, and only there', () => {
+    // As left by 0.10.0, which wrote "1 TBsp", and as typed by hand.
+    const src = applyCorrections(seed).source;
+    line(src, PENNE, LEMON).descriptor = '1 TBsp';
+    line(src, 'nachos', 'Kidney beans (tin)').descriptor = '420 g, drained';
+    src.recipes.push({ id: 'fudge', name: 'Fudge', servings: 4, method: [], ingredients: [
+      { ingredientName: 'Condensed milk', quantity: '1/2', descriptor: '1/2 cup' }, { ingredientName: 'Potatoes', quantity: 750, descriptor: '5 potatoes' },
+      { ingredientName: 'Onion', quantity: 3, descriptor: 'Thinly sliced' }] });
+    const p = planCorrections(src);
+    expect(p).toMatchObject({ ready: [], skipped: [], done: 117 });
+    expect(p.reword.map((r) => r.to.note).sort()).toEqual(['use 1 TBsp', 'use 1/2 cup', 'use 420 g, drained']);
+    const { source, changed } = applyCorrections(src);
+    expect(changed).toBe(3);
+    expect(recipe(source, 'fudge').ingredients).toEqual([{ ingredientName: 'Condensed milk', quantity: '1/2', descriptor: 'use 1/2 cup' }, ...recipe(src, 'fudge').ingredients.slice(1)]);
+    expect(planCorrections(source).reword).toEqual([]);
+  });
+
+  it('every note it writes says "use"', () => {
+    const { source } = applyCorrections(seed, planCorrections(seed).decide.map((d) => d.key));
+    const was = new Set(seed.recipes.flatMap((r) => r.ingredients.map((l) => `${r.id}|${l.ingredientName}|${l.descriptor}`)));
+    const written = source.recipes.flatMap((r) => r.ingredients.filter((l) => l.descriptor && !was.has(`${r.id}|${l.ingredientName}|${l.descriptor}`)).map((l) => l.descriptor));
+    expect(written.length).toBeGreaterThan(110);
+    for (const note of written) expect(note).toMatch(/^use /);
+    expect(line(source, 'bushman-s-corned-beef', 'Corned beef').descriptor).toBe('use a 2 kg piece');
   });
 
   it('leaves an amount somebody has changed since, and says so', () => {
@@ -177,7 +223,7 @@ describe('correcting the recipe file', () => {
     expect(p.found.map((f) => [f.name, f.to.quantity, f.to.used])).toEqual([[LEMON, 1, '2 TBsp'], ['Onion', 2, '350 g']]);
     expect(line(applyCorrections(src).source, 'new', 'Onion').quantity).toBe(350);
     const { source } = applyCorrections(src, [p.found[1].key]);
-    expect(line(source, 'new', 'Onion')).toMatchObject({ quantity: '2', descriptor: '350 g' });
+    expect(line(source, 'new', 'Onion')).toMatchObject({ quantity: '2', descriptor: 'use 350 g' });
     expect(line(source, 'new', LEMON).quantity).toBe(40);
   });
 
@@ -185,13 +231,13 @@ describe('correcting the recipe file', () => {
     const { source, changed } = applyCorrections(seed, planCorrections(seed).decide.map((d) => d.key));
     expect(changed).toBe(117 + TO_DECIDE.length);
     expect(line(source, 'chai', 'Fennel (seeds)')).toMatchObject({ quantity: '200', unit: 'g' });
-    expect(line(source, 'mrs-balls-chutney', 'Chillies')).toMatchObject({ quantity: '0', descriptor: '75 g to make it hot' });
+    expect(line(source, 'mrs-balls-chutney', 'Chillies')).toMatchObject({ quantity: '0', descriptor: 'use 75 g to make it hot' });
     expect(findIngredient(source, 'Thyme (dried)')).toMatchObject({ shoppingUnit: 'g', aisle: 'Spices', shoppingCategory: 'Pantry' });
     expect(source.ingredients).toHaveLength(seed.ingredients.length + 1);
     expect(planCorrections(source).decide).toEqual([]);
     // Off the shopping list, and still in the recipe with its note.
     const chutney = importLibrary(source).library.recipes.find((r) => r.id === 'mrs-balls-chutney');
-    expect(chutney.lines.find((l) => l.garnish)).toMatchObject({ quantity: 0, descriptor: '75 g to make it hot' });
+    expect(chutney.lines.find((l) => l.garnish)).toMatchObject({ quantity: 0, descriptor: 'use 75 g to make it hot' });
   });
 });
 
@@ -222,8 +268,8 @@ describe('a food changed to "counted" in Setup', () => {
     const counts = Object.fromEntries(linesToCount(src, 'Yuzu').map((l) => [l.key, l.recipe === 'Nachos' ? '3' : '2']));
     const { source } = setCounted(src, 'Yuzu', counts);
     expect(findIngredient(source, 'Yuzu').shoppingUnit).toBe('qty');
-    expect(line(source, PENNE, 'Yuzu')).toEqual({ ingredientName: 'Yuzu', quantity: '2', unit: 'qty', descriptor: '1 TBsp' });
-    expect(line(source, 'nachos', 'yuzu ')).toMatchObject({ quantity: '3', unit: 'qty', descriptor: '150 mL, juiced' });
+    expect(line(source, PENNE, 'Yuzu')).toEqual({ ingredientName: 'Yuzu', quantity: '2', unit: 'qty', descriptor: 'use 1 TBsp' });
+    expect(line(source, 'nachos', 'yuzu ')).toMatchObject({ quantity: '3', unit: 'qty', descriptor: 'use 150 mL, juiced' });
     expect(source.settings.stapleQty.Yuzu).toBe(2);
   });
 

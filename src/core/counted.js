@@ -4,7 +4,7 @@
 // on 27 Dec 2026 (corrections.js), offering any others like them, and asking
 // how many to buy when a food measured until now is changed to a counted one.
 
-import { findIngredient, parseMeasureQty, formatMeasureQty, MEASURE_ML, SHOPPING_UNITS } from './recipes-format.js';
+import { findIngredient, useNote, parseMeasureQty, formatMeasureQty, MEASURE_ML, SHOPPING_UNITS } from './recipes-format.js';
 import { countFor, TOO_MANY } from './units.js';
 import { CORRECTIONS, SWAPS, TO_DECIDE } from './corrections.js';
 
@@ -15,10 +15,10 @@ const measureOf = (l) => (l.displayUnit ? `${l.displayQty} ${l.displayUnit}` : n
 /** "1 TBsp" and "finely chopped" → "1 TBsp, finely chopped". */
 export const usedAs = (measure, said) => [measure, said].map((x) => String(x ?? '').trim()).filter(Boolean).join(', ');
 
-/** A line as `to` says: how many to buy, and what the cook uses in its note. */
+/** A line as `to` says: how many to buy, and in its note, what the cook uses of it. */
 function rewrite(line, { name, quantity, unit = 'qty', used }) {
   const { displayQty, displayUnit, descriptor, section, ...rest } = line;
-  const note = usedAs(used, descriptor);
+  const note = usedAs(used && `use ${used}`, descriptor);
   return { ...rest, ingredientName: name ?? line.ingredientName, quantity: String(quantity), unit,
     ...(section ? { section } : {}), ...(note ? { descriptor: note } : {}) };
 }
@@ -39,13 +39,14 @@ function holds(line, was, used) {
  *   ready    on the agreed list, and still holding the amount it was listed with
  *   decide   on the list, for someone who knows the dish to settle
  *   found    wrong in the same way, but not on the list
+ *   reword   right, with a note that does not say it is what to use
  *   skipped  on the list, but changed since: left alone
  *   done     how many of the list are right already
  */
 export function planCorrections(source) {
   const byId = new Map((source.recipes ?? []).map((r) => [r.id, r]));
   const seen = new Set();
-  const out = { ready: [], decide: [], found: [], skipped: [], done: 0 };
+  const out = { ready: [], decide: [], found: [], reword: [], skipped: [], done: 0 };
   const entry = (r, i, to, more = {}) => {
     const line = r.ingredients[i];
     seen.add(line);
@@ -61,7 +62,7 @@ export function planCorrections(source) {
     const i = lines.findIndex((l) => same(l.ingredientName, name) && holds(l, was, used));
     if (i >= 0) { out.ready.push(entry(r, i, to)); continue; }
     if (lines.some((l) => (swap ? same(l.ingredientName, swap)
-      : same(l.ingredientName, name) && !l.displayUnit && String(l.descriptor ?? '').startsWith(used)))) { out.done++; continue; }
+      : same(l.ingredientName, name) && !l.displayUnit && useNote(String(l.descriptor ?? '')).startsWith(`use ${used}`)))) { out.done++; continue; }
     const other = lines.find((l) => same(l.ingredientName, name));
     if (other) seen.add(other);
     out.skipped.push({ id, recipe: r?.name ?? id, name,
@@ -75,6 +76,8 @@ export function planCorrections(source) {
   for (const r of byId.values()) {
     (r.ingredients ?? []).forEach((l, i) => {
       if (seen.has(l) || !isCounted(source, l.ingredientName)) return;
+      const note = useNote(l.descriptor ?? '');
+      if (!l.displayUnit && note !== (l.descriptor ?? '')) out.reword.push(entry(r, i, { note }));
       const qty = parseMeasureQty(l.quantity);
       if (l.displayUnit && qty > 1) {
         const ml = parseMeasureQty(l.displayQty) * (MEASURE_ML[l.displayUnit] ?? 0);
@@ -87,22 +90,23 @@ export function planCorrections(source) {
   return out;
 }
 
-/** What a correction does, in words: "20 → 1, 1 TBsp". */
+/** What a correction does, in words: "20 → 1, use 1 TBsp". */
 export function correctionText({ was, to }) {
+  if (to.note) return `note becomes “${to.note}”`;
   if (to.name && to.quantity === undefined) return `becomes ${to.name}`;
   const amount = `${to.quantity}${to.unit && to.unit !== 'qty' ? ` ${to.unit}` : ''}`;
-  return `${was} → ${amount}${to.name ? ` of ${to.name}` : ''}${to.used ? `, ${to.used}` : ''}`;
+  return `${was} → ${amount}${to.name ? ` of ${to.name}` : ''}${to.used ? `, use ${to.used}` : ''}`;
 }
 
 /**
- * Correct the file: everything `ready`, and those of the others chosen by key.
+ * Correct the file: everything `ready` or to `reword`, and those of the others chosen by key.
  * Worked out from the file as given, so what somebody changed a moment ago is
  * judged as it is now.
  */
 export function applyCorrections(source, chosen = []) {
   const plan = planCorrections(source);
   const keys = new Set(chosen);
-  const jobs = [...plan.ready, ...[...plan.decide, ...plan.found].filter((e) => keys.has(e.key))];
+  const jobs = [...plan.ready, ...plan.reword, ...[...plan.decide, ...plan.found].filter((e) => keys.has(e.key))];
   if (!jobs.length) return { source, unchanged: true, changed: 0, skipped: plan.skipped };
   const next = structuredClone(source);
   const recipes = new Map(next.recipes.map((r) => [r.id, r]));
@@ -112,7 +116,8 @@ export function applyCorrections(source, chosen = []) {
       const top = Math.max(0, ...next.ingredients.map((i) => Number(i.id)).filter(Number.isFinite));
       next.ingredients.push({ id: top + 1, name: to.name, shoppingUnit: to.unit, aisle: to.aisle ?? 'Uncategorised', shoppingCategory: to.category ?? 'Other' });
     }
-    lines[index] = to.quantity === undefined
+    lines[index] = to.note ? { ...lines[index], descriptor: to.note }
+      : to.quantity === undefined
       // The same amount of the same thing, under the name it is bought by.
       ? { ...lines[index], ingredientName: to.name, unit: findIngredient(next, to.name).shoppingUnit }
       : rewrite(lines[index], to);

@@ -1222,7 +1222,9 @@ millilitres, which every list read as 20 lemons. Weights had gone the same way
 
 - **The rule** (FR-REC-6), chosen by the household: the amount is how many to
   buy, and the measure goes in the line's note. `{ quantity: "1", unit: "qty",
-  descriptor: "1 TBsp" }`. A number to buy with a `displayUnit` beside it was the
+  descriptor: "use 1 TBsp" }`. "use", because beside "1 Lemon" a bare "1 TBsp"
+  read as a second amount to buy (0.10.1). `useNote` adds it to a measure typed
+  in How used for a counted food, and to no other note. A number to buy with a `displayUnit` beside it was the
   alternative. It was rejected because the earlier app drops the display measure
   when it saves a counted line, and keeps the note.
 - **Every way in** goes through `settleRow` (`recipes-format.js`): opening an old

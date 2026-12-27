@@ -21,3 +21,10 @@ export function sectionChip(category) {
 /** The sign at the top of a screen. */
 export const pageSign = (title, count = null) =>
   h('h1', { class: 'sign page' }, h('span', {}, title), count !== null && h('span', { class: 'count' }, count));
+
+/** The sign over a section of the list as grouped for display: its class, and its words. */
+export function signOf(d) {
+  const [cls, label] = sectionOf(d.category);
+  // Things typed on to the Wait list have no section of their own.
+  return [cls, d.category === 'Other' && d.aisles.every((a) => a.aisle === 'Wait list') ? 'Wait list' : label];
+}

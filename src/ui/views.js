@@ -11,7 +11,7 @@ import { lastHad } from '../core/library.js';
 import { personIn } from '../core/initials.js';
 import { CATEGORIES } from '../core/recipes-format.js';
 import { COOKED, weeksLeft } from '../core/carryover.js';
-import { sectionOf, sectionChip, pageSign } from './sign.js';
+import { signOf, sectionChip, pageSign } from './sign.js';
 import { refusal, roster } from './status.js';
 import { editorView } from './editor.js';
 import { GRAB_RECIPE_BOOKMARKLET } from '../core/web-import.js';
@@ -325,9 +325,7 @@ function departmentView(d, view, hiding) {
   const togo = all.filter((l) => !done(l)).length;
   const finished = shopping && togo === 0;
   const folded = app.ui.folds?.[d.category] ?? (finished && !!app.ui.autoFold?.has(d.category));
-  const [cls, label] = sectionOf(d.category);
-  // Things typed on to the Wait list have no section of their own.
-  const name = d.category === 'Other' && d.aisles.length === 1 && d.aisles[0].aisle === 'Wait list' ? 'Wait list' : label;
+  const [cls, name] = signOf(d);
   const aisles = d.aisles
     .map((a) => ({ aisle: a.aisle, lines: hiding ? a.lines.filter((l) => !done(l)) : a.lines }))
     .filter((a) => a.lines.length > 0);
@@ -421,7 +419,7 @@ function listPaper({ app, who, letter, done, shopping }, departments, { carryOve
     h('p', { class: 'paper-note' }, `${things(count)} to get. Printed ${at}${shopping ? ', part-way through the shop' : ''}.`),
     h('div', { class: 'columns' },
       departments.map((d) => h('div', {},
-        heading(d.category === 'Other' && d.aisles.every((a) => a.aisle === 'Wait list') ? 'Wait list' : sectionOf(d.category)[1]),
+        heading(signOf(d)[1]),
         d.aisles.map((a) => [d.aisles.length > 1 && h('h3', {}, a.aisle), h('ul', {}, a.lines.map(row))]))),
       carryOver.length > 0 && h('div', {}, h('h2', {}, 'Check at home first'), h('ul', {}, carryOver.map(row))),
       atHome.length > 0 && h('div', {}, h('h2', {}, 'At home already'), h('ul', {}, atHome.map(row))),

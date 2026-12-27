@@ -228,6 +228,30 @@ const week = {
     await p.page.waitForFunction(() => document.documentElement.dataset.look === 'light');
     assert.equal(await paper(), light);
   },
+  'on every screen, whatever can be tapped is a fingertip high and wide, and every box has a name': async () => {
+    const faults = () => p.page.evaluate(() => {
+      const seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
+      const name = (e) => e.getAttribute('aria-label') ?? (e.labels?.[0]?.textContent || e.textContent || '').trim();
+      const small = [...document.querySelectorAll('button, select, summary, input:not([type=checkbox]), textarea, label:has(input[type=checkbox])')]
+        .filter(seen).filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; });
+      const nameless = [...document.querySelectorAll('button, select, input, textarea')].filter(seen).filter((e) => !name(e));
+      return [...small.map((e) => `small: ${name(e) || e.className}`), ...nameless.map((e) => `no name: ${e.placeholder || e.className}`)];
+    });
+    for (const tab of ['List', 'Plan', 'Wait list', 'Recipes']) {
+      await p.tab(tab);
+      assert.deepEqual(await faults(), [], tab);
+    }
+    await p.page.locator('.picker .link').first().tap();
+    assert.deepEqual(await faults(), [], 'a recipe');
+    await p.button('Edit').tap();
+    await p.page.locator('.editor').waitFor();
+    assert.deepEqual(await faults(), [], 'the editor');
+    await p.button('Cancel').tap();
+    await p.button('All recipes').tap();
+    await p.button('Setup').tap();
+    for (const block of ['Staples', 'Ingredient list']) await p.page.locator('summary', { hasText: block }).tap();
+    assert.deepEqual(await faults(), [], 'Setup');
+  },
   'opens with no signal, with everything still there': async () => {
     await p.waitFor('bin bags');
     await p.page.evaluate(() => navigator.serviceWorker.ready);

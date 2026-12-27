@@ -54,10 +54,6 @@ function categoryFilter(recipes, value, onChange) {
 }
 const inCategory = (r, cat) => !cat || (cat === '__slow' ? r.slowCooker : (r.category || 'Uncategorised') === cat);
 
-/** Say so when a list is cut short, so a missing recipe reads as "search for it". */
-const moreHint = (shown, total) => shown < total &&
-  h('p', { class: 'hint' }, `Showing ${shown} of ${total}. Search to find the rest.`);
-
 const things = (n) => `${n} thing${n === 1 ? '' : 's'}`;
 
 // -- Plan -------------------------------------------------------------------
@@ -72,6 +68,12 @@ export function planView(app, { onAction }) {
   const chosen = [...sels.values()].sort((a, b) => a.recipeId.localeCompare(b.recipeId));
   const meals = (n) => (n > 0 ? `${n} meal${n === 1 ? '' : 's'}` : null);
 
+  const nameOf = (sel) => recipes.get(sel.recipeId)?.name ?? sel.recipeId;
+  /** A chosen meal's name, which opens its recipe (if the book still has it). */
+  const title = (sel) => (recipes.has(sel.recipeId)
+    ? h('button', { class: 'link meal-name', onClick: () => onAction('peek', sel.recipeId) }, nameOf(sel))
+    : h('strong', {}, nameOf(sel)));
+
   // Locked while the shop is on, but still there to read: "what was the leek
   // for?" gets asked in the shop.
   if (!app.can.canEditMenu) {
@@ -79,7 +81,7 @@ export function planView(app, { onAction }) {
       pageSign("This week's menu", meals(chosen.length)),
       menuPaper(app, chosen),
       h('ul', { class: 'chosen' }, chosen.map((sel) => h('li', { class: `meal ${sel.status}` }, h('div', { class: 'grow' },
-        h('strong', {}, recipes.get(sel.recipeId)?.name ?? sel.recipeId),
+        title(sel),
         h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`))))),
       chosen.length > 0 && h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
       refusal(app, 'canEditMenu', onAction),
@@ -92,7 +94,6 @@ export function planView(app, { onAction }) {
   const toCook = chosen.filter((s) => weeksLeft(s, id) > 0);
   const next = chosen.filter((s) => weeksLeft(s, id) === 0);
 
-  const nameOf = (sel) => recipes.get(sel.recipeId)?.name ?? sel.recipeId;
   const remove = (sel) => h('button', { class: 'icon', 'aria-label': `Remove ${nameOf(sel)}`, title: `Remove ${nameOf(sel)}`,
     onClick: () => onAction('unplan', sel.recipeId), html: CROSS });
 
@@ -103,12 +104,15 @@ export function planView(app, { onAction }) {
     return h('li', { dataset: { line: `${where} ${r.id}` } },
       h('button', { class: 'link grow', onClick: () => onAction('peek', r.id) },
         r.name,
-        // The cook-history signal belongs where recipes are chosen, not only
-        // in a separate history view (FR-REC-4).
-        history.has(r.id) && h('span', { class: 'since' }, lastHad(history.get(r.id))),
+        // How many it is for, before choosing it; and the cook-history signal
+        // belongs where recipes are chosen, not only in a separate history
+        // view (FR-REC-4).
+        h('span', { class: 'since' }, [on && weeksLeft(sel, id) === 0 ? 'On the menu' : `Serves ${r.servings}`,
+          history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. ')),
       ),
+      // Once added, the number can be changed right here.
       on && weeksLeft(sel, id) === 0
-        ? h('span', { class: 'for' }, 'On the menu')
+        ? servingsChoice(app, sel, r.name, onAction)
         : h('button', { 'aria-label': `Add ${r.name}`, onClick: () => onAction('plan', r.id, r.servings) }, on ? 'Add again' : 'Add'));
   }));
   const matching = (q) => [...recipes.values()]
@@ -119,7 +123,7 @@ export function planView(app, { onAction }) {
   const results = (q) => {
     if (!q.trim() && !app.ui.planCat) return null;
     const all = matching(q.trim());
-    return [picker(all.slice(0, 60), 'found'), all.length === 0 ? h('p', { class: 'empty' }, 'No recipe by that name.') : moreHint(60, all.length)];
+    return [picker(all, 'found'), all.length === 0 && h('p', { class: 'empty' }, 'No recipe by that name.')];
   };
   const book = [...recipes.values()].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -131,7 +135,7 @@ export function planView(app, { onAction }) {
       h('h2', {}, 'Still to cook'),
       h('ul', { class: 'chosen' }, toCook.map((sel) => h('li', { class: `meal ${sel.status}` },
         h('div', { class: 'grow' },
-          h('strong', {}, nameOf(sel)),
+          title(sel),
           h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`),
           // Carried twice, it must be resolved, not carried silently again (FR-MENU-5).
           sel.status !== COOKED && weeksLeft(sel, id) > 1 && h('span', { class: 'flagged-text' }, 'Left over twice. Cook it, remove it, or add it again'),
@@ -148,7 +152,7 @@ export function planView(app, { onAction }) {
       ? h('p', { class: 'empty' }, chosen.length === 0 ? 'Nothing planned yet. Search, or choose from all the recipes below.' : 'Nothing planned for it yet.')
       : h('ul', { class: 'chosen' }, next.map((sel) => h('li', { class: `meal ${sel.status}` },
           h('div', { class: 'grow' },
-            h('strong', {}, nameOf(sel)),
+            title(sel),
             sel.status === COOKED ? h('span', { class: 'for' }, 'Cooked') : servingsChoice(app, sel, nameOf(sel), onAction)),
           sel.status !== COOKED && h('button', { class: 'quiet', onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
           remove(sel),
@@ -168,8 +172,7 @@ export function planView(app, { onAction }) {
     ],
 
     h('h2', {}, 'All the recipes'),
-    picker(book.slice(0, 60), 'all'),
-    moreHint(60, book.length),
+    picker(book, 'all'),
   );
 }
 
@@ -544,15 +547,13 @@ export function recipesView(app, { onAction }) {
     const all = [...recipes.values()]
       .filter((r) => (!q || r.name.toLowerCase().includes(q.toLowerCase())) && inCategory(r, app.ui.recipeCat))
       .sort((a, b) => a.name.localeCompare(b.name));
-    const matches = all.slice(0, 80);
     return [
       all.length === 0 && h('p', { class: 'empty' }, 'No recipes match.'),
-      h('ul', { class: 'picker' }, matches.map((r) => h('li', {},
+      h('ul', { class: 'picker' }, all.map((r) => h('li', {},
         h('button', { class: 'link grow', onClick: () => onAction('openRecipe', r.id) }, r.name,
           (r.slowCooker || history.has(r.id)) && h('span', { class: 'since' },
             [r.slowCooker && 'Slow cooker', history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. '))),
       ))),
-      moreHint(matches.length, all.length),
     ];
   };
 
@@ -602,11 +603,12 @@ function peekView(app, r, onAction) {
   const onNext = on && weeksLeft(sel, app.shop.id) === 0;
   return h('section', {},
     h('div', { class: 'actions' },
-      h('button', { onClick: () => onAction('peek', null) }, 'Back to planning'),
+      h('button', { onClick: () => onAction('peek', null) }, 'Back to the menu'),
       app.can.canEditMenu && !onNext && h('button', { class: 'primary',
         onClick: () => { onAction('plan', r.id, r.servings); onAction('peek', null); } }, on ? 'Add again' : 'Add to menu'),
     ),
     onNext && h('p', { class: 'ok' }, 'On the menu'),
+    onNext && app.can.canEditMenu && servingsChoice(app, sel, r.name, onAction),
     h('h1', { class: 'recipe-name' }, r.name),
     h('p', { class: 'hint' },
       [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(app.history.get(r.id))].filter(Boolean).join('. '), '.'),

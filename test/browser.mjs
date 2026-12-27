@@ -94,7 +94,9 @@ const week = {
     await p.planMeal();
     const leeks = () => p.page.evaluate(() => app.list().lines.find((l) => l.name === 'Leek').qty);
     const before = await leeks();
-    const serves = p.page.getByLabel(`How many ${MEAL} is for`);
+    const serves = p.page.locator('.chosen').getByLabel(`How many ${MEAL} is for`);
+    // The same number can be changed on the row it was added from.
+    await p.page.locator('.picker').getByLabel(`How many ${MEAL} is for`).first().waitFor();
     const was = Number(await serves.inputValue());
     await serves.selectOption(String(was * 2));
     await p.page.waitForFunction((n) => app.list().lines.find((l) => l.name === 'Leek').qty === n, before * 2);
@@ -106,12 +108,19 @@ const week = {
     await p.page.getByLabel('Category').selectOption('Meat (Red)');
     const top = (locator) => locator.first().evaluate((el) => el.getBoundingClientRect().top);
     assert.ok(await top(p.page.locator('.chosen li')) < await top(p.page.getByLabel('Add a meal')), 'chosen above the search');
-    await p.page.screenshot({ path: process.env.SHOT ?? '/dev/null', type: 'png' }).catch(() => {});
     await p.page.locator('.picker li .link').first().tap();
     await p.sees('Ingredients');
-    await p.button('Back to planning').tap();
+    await p.button('Back to the menu').tap();
+    await p.page.locator('.chosen .meal-name').first().tap();
+    await p.sees('Ingredients');
+    await p.button('Back to the menu').tap();
     assert.equal(await p.page.getByLabel('Category').inputValue(), 'Meat (Red)');
     await p.page.getByLabel('Category').selectOption('');
+    if (process.env.SHOT) {
+      await p.page.getByLabel('Add a meal').fill('Mushroom');
+      await p.page.screenshot({ path: process.env.SHOT });
+      await p.page.getByLabel('Add a meal').fill('');
+    }
   },
   'a meal and a Wait List item reach the shopping list': async () => {
     await p.waitFor('birthday candles');

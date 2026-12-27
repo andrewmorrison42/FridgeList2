@@ -1263,7 +1263,9 @@ and became the uncooked amount; one was not rice at all but risoni.
 - **Read, not rewritten.** Forty lines were in cups already and hold 250 g a cup,
   and the earlier app writes 250 whenever it saves one. `importLibrary` works
   rice out from the cups, so the list is right whichever app wrote the line.
-- **More rice is offered, not assumed.** Eleven dishes served with rice have less
+- **Three recipes said they fed more than they do** (0.11.1): the korma has chicken
+  for four and said eight. Their serves changed, and the rice with them.
+- **More rice is offered, not assumed.** Nine more dishes served with rice have less
   than ¼ cup uncooked each. The recipes they came from give no amount. Rice cooked
   in the dish is left alone: its amount goes with the liquid.
 

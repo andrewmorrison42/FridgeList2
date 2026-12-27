@@ -146,7 +146,7 @@ describe('correcting the recipe file', () => {
     const listed = new Set([...CORRECTIONS.map(([id, name]) => `${id}|${name}`), ...plan.rice.map((e) => `${e.id}|${e.name}`)]);
     for (const r of seed.recipes) {
       const after = recipe(source, r.id);
-      if (r.id !== 'risotto-with-bacon-peas') expect({ ...after, ingredients: 0 }).toEqual({ ...r, ingredients: 0 });
+      if (r.id !== 'risotto-with-bacon-peas') expect({ ...after, servings: 0, ingredients: 0 }).toEqual({ ...r, servings: 0, ingredients: 0 });
       r.ingredients.forEach((l, i) => { if (!listed.has(`${r.id}|${l.ingredientName}`)) expect(after.ingredients[i]).toEqual(l); });
     }
     expect({ ...source, recipes: 0 }).toEqual({ ...seed, recipes: 0 });

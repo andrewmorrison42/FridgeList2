@@ -8,6 +8,7 @@
 import { toShoppingUnit, scaleForServings } from './units.js';
 import { selections, weeksLeft } from './carryover.js';
 import { merge } from './merge.js';
+import { sizeOf } from './size.js';
 
 /**
  * @param {object} library  { recipes: Map, ingredients: Map }
@@ -63,14 +64,18 @@ export function generate(library, { events, shopId, waitList = [], dismissed = n
       // A cup or spoon of something bought by number: the quantity is its
       // millilitres, not how many (units.js, looksTooMany).
       const misread = !!l.displayUnit && ing.shoppingUnit === 'qty' && l.quantity > 1;
-      return { ingredientId: l.ingredientId, qty: toShoppingUnit(scaled, l.cookingUnit, ing), ...(misread && { misread }) };
+      const size = sizeOf(ing, l.descriptor, scaled / l.quantity);
+      return { ingredientId: l.ingredientId, qty: toShoppingUnit(scaled, l.cookingUnit, ing), ...(misread && { misread }), ...(size && { size }) };
     }).filter(Boolean);
   };
+
+  // What the list says about this meal's share: see units.js and size.js.
+  const reasonOf = (l) => ({ ...(l.misread && { misread: true }), ...(l.size && { size: l.size }) });
 
   // 1–2. Planned selections, scaled and converted.
   for (const sel of sels.filter((s) => weeksLeft(s, shopId) === 0)) {
     for (const l of linesOf(sel)) {
-      add(main, l.ingredientId, l.qty, { kind: 'recipe', recipeId: sel.recipeId, ...(l.misread && { misread: true }) });
+      add(main, l.ingredientId, l.qty, { kind: 'recipe', recipeId: sel.recipeId, ...reasonOf(l) });
     }
   }
 
@@ -102,13 +107,13 @@ export function generate(library, { events, shopId, waitList = [], dismissed = n
   });
   // Nobody bought it, so there is nothing to ask: it is still needed (7.1).
   const missed = (l) => !l.got && !l.usual;
-  for (const l of left.filter(missed)) add(main, l.ingredientId, l.qty, { kind: 'carried', recipeId: l.sel.recipeId, ...(l.misread && { misread: true }) });
+  for (const l of left.filter(missed)) add(main, l.ingredientId, l.qty, { kind: 'carried', recipeId: l.sel.recipeId, ...reasonOf(l) });
   // The rest may have been used for something else since. An ingredient on the
   // list for another reason is being bought regardless, so there is nothing to
   // check and it does not appear here (7.3).
   for (const l of left.filter((x) => !missed(x))) {
     if (main.has(l.ingredientId) || dismissed.has(l.ingredientId)) continue;     // dismissed for this shop only
-    add(carriedOnly, l.ingredientId, l.qty, { kind: 'carried', recipeId: l.sel.recipeId, ...(l.misread && { misread: true }) });
+    add(carriedOnly, l.ingredientId, l.qty, { kind: 'carried', recipeId: l.sel.recipeId, ...reasonOf(l) });
   }
 
   // Ingredients the household usually has in — Pantry items, when that option

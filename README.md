@@ -162,7 +162,9 @@ while you cook (remembered per phone; also in Setup).
 For something bought by number, such as lemons, garlic or tins, the **amount is
 how many to buy** and what the cook measures goes in **How used**: 1 Lemon,
 "use 1 TBsp". Type "1 TBsp" there and the "use" is added on saving. Opening an older recipe, or importing one from a website, fills both in
-and suggests the number.
+and suggests the number. For meat and tins, the shopping list shows the size from
+that note under the item, worked out for the number of people: "Needs a 1.25 kg
+piece".
 
 **Setup → Recipes** offers to correct the recipes that ask for far too many (20
 lemons where the recipe uses 1 TBsp). It first saves a dated copy of the recipe

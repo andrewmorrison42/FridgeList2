@@ -221,7 +221,7 @@ li > button { flex: none; white-space: nowrap; }
 .tick input:checked + .box { background: var(--here); border-color: var(--here); }
 .tick input:focus-visible + .box { outline: 3px solid var(--ink); outline-offset: 2px; }
 li.done .name { color: var(--got); text-decoration: line-through; text-decoration-thickness: 2px; }
-li.done .qty, li.done .for { color: var(--got); }
+li.done .qty, li.done .for, li.done .size { color: var(--got); }
 .pref { display: block; font-size: 15px; line-height: 19px; font-weight: 700; }
 
 .tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 12px; }

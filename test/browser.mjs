@@ -343,6 +343,19 @@ const sharing = {
     await dad.button('Save recipe').tap();
     await dad.button('Edit').waitFor();
     assert.equal(line().descriptor, 'use 1 TBsp');
+    // A meat says what size to pick up, on the screen and on paper.
+    await dad.page.evaluate(() => app.planRecipe('bushman-s-corned-beef', 5));
+    await dad.tab('List');
+    const beef = (where) => dad.page.locator(`${where} li`, { hasText: 'Corned beef' }).locator('.size');
+    assert.equal(await beef('.dept').innerText(), 'Needs a 1.25 kg piece');
+    assert.equal(await beef('.on-paper').textContent(), 'Needs a 1.25 kg piece');
+    // Two meals: each with its size, and neither named twice.
+    await dad.page.evaluate(() => app.planRecipe('corned-beef', 6));
+    const text = dad.page.locator('.dept li', { hasText: 'Corned beef' }).locator('.grow');
+    await dad.page.waitForFunction(() => document.querySelector('.dept .size')?.textContent.includes(' for '));
+    assert.equal((await text.innerText()).replace(/\s+/g, ' '),
+      "Corned beef Needs a 1.25 kg piece for Bushman's Corned Beef, a 1.5 kg piece for Corned Beef");
+    await dad.page.evaluate(() => { app.unplanRecipe('bushman-s-corned-beef'); app.unplanRecipe('corned-beef'); });
     await dad.context.close();
   },
   'a shop started on one phone opens on the other, and ticks cross over': async () => {

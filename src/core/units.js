@@ -116,3 +116,10 @@ export function countFor(name, { ml, g }) {
   const one = ONE[key]?.g ?? (/\((can|tin|tinned)\)|^condensed milk$/.test(key) ? TIN_G : null);
   return Math.max(1, one ? Math.round(g / one) : 1);
 }
+
+/**
+ * What a cup of this is taken to weigh. 250 g is the household's rough guide for
+ * everything bought by weight (13 Sept 2026). Rice is the exception (27 Dec):
+ * a level cup of it uncooked is about 200 g, and rice is measured by the cup.
+ */
+export const cupGrams = (name) => (/^\s*rice: /i.test(name ?? '') ? 200 : 250);

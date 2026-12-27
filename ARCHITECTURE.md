@@ -1251,6 +1251,22 @@ millilitres, which every list read as 20 lemons. Weights had gone the same way
   fresh eTag and its whole old copy. Left open through the correction, it can undo
   it. Setup says to close it first, and offers the correction again if it is undone.
 
+### 12.4 Rice in cups (0.11.0)
+
+Rice is measured by the cup, and 30 lines gave it in grams. They now read in
+cups at 200 g each, which is what a level Australian cup of uncooked rice weighs
+(`core/rice.js`; FR-REC-8). Three of the weights were cooked rice from a packet,
+and became the uncooked amount; one was not rice at all but risoni.
+
+- **The 250 g guide stays for everything else** (13 Sept 2026). `cupGrams` in
+  `units.js` holds the one exception.
+- **Read, not rewritten.** Forty lines were in cups already and hold 250 g a cup,
+  and the earlier app writes 250 whenever it saves one. `importLibrary` works
+  rice out from the cups, so the list is right whichever app wrote the line.
+- **More rice is offered, not assumed.** Eleven dishes served with rice have less
+  than ¼ cup uncooked each. The recipes they came from give no amount. Rice cooked
+  in the dish is left alone: its amount goes with the liquid.
+
 ## 13. Technology choices
 
 **Vanilla ES modules. No bundler, no framework, no runtime dependencies.**
@@ -1463,6 +1479,7 @@ Deliberately minimal, and appropriate to the deployment:
 | FR-REC-3 last selected | §9, §15.3 |
 | FR-REC-4 signal in the picker | §9.1, §15.3 |
 | FR-REC-5 no bulk delete | Not implemented — deliberate absence |
+| FR-REC-8 rice in cups | §12.4, `core/rice.js` |
 | FR-REC-6 number and measure, FR-REC-7 copy first, FR-ING-5 | §12.3, `core/counted.js`, `data/recipes.js` |
 | FR-STA-1/2 staples | §9 (property of ingredient), §10 step 3 |
 | FR-MENU-1–6 lifecycle | §9.1; FR-MENU-1 and FR-MENU-6 bounded by §5.9, §8.1 |

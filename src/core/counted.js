@@ -4,9 +4,10 @@
 // on 27 Dec 2026 (corrections.js), offering any others like them, and asking
 // how many to buy when a food measured until now is changed to a counted one.
 
-import { findIngredient, useNote, parseMeasureQty, formatMeasureQty, MEASURE_ML, SHOPPING_UNITS } from './recipes-format.js';
+import { findIngredient, useNote, parseMeasureQty, formatMeasureQty, measureToShoppingQty, MEASURE_ML, SHOPPING_UNITS } from './recipes-format.js';
 import { countFor, TOO_MANY } from './units.js';
 import { CORRECTIONS, SWAPS, TO_DECIDE } from './corrections.js';
+import { IN_CUPS, NOT_RICE, IN_METHOD, MORE } from './rice.js';
 
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 const isCounted = (source, name) => (findIngredient(source, name)?.shoppingUnit || 'qty') === 'qty' && !!findIngredient(source, name);
@@ -21,6 +22,14 @@ function rewrite(line, { name, quantity, unit = 'qty', used }) {
   const note = usedAs(used && `use ${used}`, descriptor);
   return { ...rest, ingredientName: name ?? line.ingredientName, quantity: String(quantity), unit,
     ...(section ? { section } : {}), ...(note ? { descriptor: note } : {}) };
+}
+
+/** A line of rice, in cups. */
+function inCups(line, { cups, note }) {
+  const { displayQty, displayUnit, descriptor, section, ...rest } = line;
+  const said = usedAs(note, descriptor);
+  return { ...rest, quantity: measureToShoppingQty(parseMeasureQty(cups), 'cup', line.ingredientName), unit: 'g', displayQty: cups, displayUnit: 'cup',
+    ...(section ? { section } : {}), ...(said ? { descriptor: said } : {}) };
 }
 
 /** Does this line still hold the wrong amount, or what the earlier app left of it? */
@@ -40,13 +49,15 @@ function holds(line, was, used) {
  *   decide   on the list, for someone who knows the dish to settle
  *   found    wrong in the same way, but not on the list
  *   reword   right, with a note that does not say it is what to use
+ *   rice     rice in grams, to be in cups (rice.js)
+ *   more     little rice for the number served: more is offered
  *   skipped  on the list, but changed since: left alone
  *   done     how many of the list are right already
  */
 export function planCorrections(source) {
   const byId = new Map((source.recipes ?? []).map((r) => [r.id, r]));
   const seen = new Set();
-  const out = { ready: [], decide: [], found: [], reword: [], skipped: [], done: 0 };
+  const out = { ready: [], decide: [], found: [], reword: [], rice: [], more: [], skipped: [], done: 0 };
   const entry = (r, i, to, more = {}) => {
     const line = r.ingredients[i];
     seen.add(line);
@@ -73,6 +84,28 @@ export function planCorrections(source) {
     const i = (r?.ingredients ?? []).findIndex((l) => same(l.ingredientName, name) && holds(l, was, null));
     if (i >= 0) out.decide.push(entry(r, i, to, { why }));
   }
+  const riceIn = (id, test) => {
+    const r = byId.get(id);
+    return [r, (r?.ingredients ?? []).findIndex(test)];
+  };
+  const grams = (name, was) => (l) => same(l.ingredientName, name) && !l.displayUnit && parseMeasureQty(l.quantity) === was;
+  for (const [id, name, was, cups, note] of IN_CUPS) {
+    const [r, i] = riceIn(id, grams(name, was));
+    if (i >= 0) out.rice.push(entry(r, i, { cups, note }, { was: `${was} g` }));
+  }
+  for (const { recipe, name, was, to } of NOT_RICE) {
+    const [r, i] = riceIn(recipe, grams(name, was));
+    if (i >= 0) out.rice.push(entry(r, i, to, { was: `${was} g` }));
+  }
+  for (const [id, cups, better] of MORE) {
+    const listed = IN_CUPS.find(([x]) => x === id);
+    const [r, i] = riceIn(id, (l) => /^rice: /i.test(l.ingredientName)
+      && ((l.displayUnit === 'cup' && l.displayQty === cups) || (listed && grams(listed[1], listed[2])(l))));
+    if (i >= 0) {
+      const e = entry(r, i, { cups: better }, { was: `${cups} cup`, why: `Serves ${r.servings}, at ¼ cup uncooked each.` });
+      out.more.push({ ...e, key: `${e.key}|more` });
+    }
+  }
   for (const r of byId.values()) {
     (r.ingredients ?? []).forEach((l, i) => {
       if (seen.has(l) || !isCounted(source, l.ingredientName)) return;
@@ -90,12 +123,16 @@ export function planCorrections(source) {
   return out;
 }
 
+/** How many lines these touch: one can be put in cups and given more. */
+export const linesIn = (entries) => new Set(entries.map((e) => `${e.id}|${e.index}`)).size;
+
 /** What a correction does, in words: "20 → 1, use 1 TBsp". */
 export function correctionText({ was, to }) {
+  if (to.cups) return `${was} → ${to.cups} cup${to.note ? `, ${to.note}` : ''}`;
   if (to.note) return `note becomes “${to.note}”`;
   if (to.name && to.quantity === undefined) return `becomes ${to.name}`;
   const amount = `${to.quantity}${to.unit && to.unit !== 'qty' ? ` ${to.unit}` : ''}`;
-  return `${was} → ${amount}${to.name ? ` of ${to.name}` : ''}${to.used ? `, use ${to.used}` : ''}`;
+  return `${was} → ${amount}${to.name ? ` of ${to.name}` : ''}${to.used ? `, use ${to.used}` : ''}${to.said ? `, ${to.said}` : ''}`;
 }
 
 /**
@@ -106,7 +143,8 @@ export function correctionText({ was, to }) {
 export function applyCorrections(source, chosen = []) {
   const plan = planCorrections(source);
   const keys = new Set(chosen);
-  const jobs = [...plan.ready, ...plan.reword, ...[...plan.decide, ...plan.found].filter((e) => keys.has(e.key))];
+  // More rice after rice in cups: the same line can be in both.
+  const jobs = [...plan.ready, ...plan.reword, ...plan.rice, ...[...plan.decide, ...plan.found, ...plan.more].filter((e) => keys.has(e.key))];
   if (!jobs.length) return { source, unchanged: true, changed: 0, skipped: plan.skipped };
   const next = structuredClone(source);
   const recipes = new Map(next.recipes.map((r) => [r.id, r]));
@@ -116,13 +154,19 @@ export function applyCorrections(source, chosen = []) {
       const top = Math.max(0, ...next.ingredients.map((i) => Number(i.id)).filter(Number.isFinite));
       next.ingredients.push({ id: top + 1, name: to.name, shoppingUnit: to.unit, aisle: to.aisle ?? 'Uncategorised', shoppingCategory: to.category ?? 'Other' });
     }
-    lines[index] = to.note ? { ...lines[index], descriptor: to.note }
+    if (to.cups && IN_METHOD[id]) {
+      const r = recipes.get(id);
+      r.method = r.method.map((step) => step.replace(...IN_METHOD[id]));
+    }
+    lines[index] = to.cups ? inCups(lines[index], to)
+      : to.said ? { ...rewrite({ ...lines[index], descriptor: usedAs(to.said, lines[index].descriptor) }, to) }
+      : to.note ? { ...lines[index], descriptor: to.note }
       : to.quantity === undefined
       // The same amount of the same thing, under the name it is bought by.
       ? { ...lines[index], ingredientName: to.name, unit: findIngredient(next, to.name).shoppingUnit }
       : rewrite(lines[index], to);
   }
-  return { source: next, changed: jobs.length, skipped: plan.skipped };
+  return { source: next, changed: linesIn(jobs), skipped: plan.skipped };
 }
 
 // -- changing how a food is bought ----------------------------------------

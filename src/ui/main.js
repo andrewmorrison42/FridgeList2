@@ -178,9 +178,16 @@ export async function mount(root, { storage } = {}) {
         app.ui.backError = null;
         app.ui.flash = null;
         if (app.ui.tab !== args[0]) { app.ui.scrollTo = 0; app.ui.folds = {}; app.ui.autoFold = null; }
-        app.ui.tab = args[0];
+        app.ui.peek = null; app.ui.tab = args[0];
         location.hash = args[0];
         break;
+      case 'peek':
+        // Into the recipe at its top; back to the same place among the choices.
+        if (args[0]) { app.ui.planScroll = window.scrollY; app.ui.scrollTo = 0; }
+        else app.ui.scrollTo = app.ui.planScroll ?? 0;
+        app.ui.peek = args[0];
+        break;
+
       case 'openRecipe':
         // Into a recipe: its top. Back out: where the list was left.
         if (args[0]) { app.ui.listScroll = window.scrollY; app.ui.scrollTo = 0; }

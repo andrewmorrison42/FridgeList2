@@ -100,6 +100,19 @@ const week = {
     await p.page.waitForFunction((n) => app.list().lines.find((l) => l.name === 'Leek').qty === n, before * 2);
     await serves.selectOption(String(was));
   },
+  'a recipe can be read before it is chosen, and the chosen meals stay above the search': async () => {
+    await p.tab('Plan');
+    await p.page.getByLabel('Add a meal').fill('');
+    await p.page.getByLabel('Category').selectOption('Meat (Red)');
+    const top = (locator) => locator.first().evaluate((el) => el.getBoundingClientRect().top);
+    assert.ok(await top(p.page.locator('.chosen li')) < await top(p.page.getByLabel('Add a meal')), 'chosen above the search');
+    await p.page.screenshot({ path: process.env.SHOT ?? '/dev/null', type: 'png' }).catch(() => {});
+    await p.page.locator('.picker li .link').first().tap();
+    await p.sees('Ingredients');
+    await p.button('Back to planning').tap();
+    assert.equal(await p.page.getByLabel('Category').inputValue(), 'Meat (Red)');
+    await p.page.getByLabel('Category').selectOption('');
+  },
   'a meal and a Wait List item reach the shopping list': async () => {
     await p.waitFor('birthday candles');
     await p.button('Remove birthday candles').waitFor();

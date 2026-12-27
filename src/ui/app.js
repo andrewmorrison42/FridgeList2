@@ -471,9 +471,9 @@ export async function createApp({ storage } = {}) {
      * Any change to the recipe file — a recipe, the ingredient list, staples,
      * the shared switches. Guarded like every write to it (data/recipes.js).
      */
-    async changeRecipes(change) {
+    async changeRecipes(change, opts) {
       try {
-        return await recipes.update(change);
+        return await recipes.update(change, opts);
       } catch (err) {
         return { error: `Could not save: ${err.message}. Nothing was changed — try again when you have signal.` };
       }

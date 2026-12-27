@@ -8,6 +8,8 @@
 // shape src/core/library.js and generate.js expect; the edit functions change
 // one recipe and leave the rest of the file as it was.
 
+import { countFor } from './units.js';
+
 const FRACTIONS = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 
 /** Parse "2 1/4", "1/3", "500" - the display quantities as actually written. */
@@ -151,7 +153,8 @@ export function importLibrary(source, tripHistory = { trips: [] }, { now = Date.
         // garnish and kept off the shopping list (A6).
         report.referred.push({ kind: 'zero-quantity', recipe: raw.id, name: line.ingredientName });
         lines.push({ ingredientId: ing.id, quantity: 0, garnish: true,
-          displayQty: line.displayQty ?? null, displayUnit: line.displayUnit ?? null });
+          displayQty: line.displayQty ?? null, displayUnit: line.displayUnit ?? null,
+          descriptor: line.descriptor ?? null, section: line.section ?? null });
         continue;
       }
       // `quantity` in this format is already in the ingredient's shopping unit;
@@ -276,6 +279,37 @@ export function unitChoices(source, name, row = null) {
   return { kind: 'fixed', unit: unit ?? '' };
 }
 
+/**
+ * Settle a row's unit to one its ingredient allows, keeping what it measured.
+ *
+ * "1 TBsp" of garlic, or a "400 g" tin, from a website or the earlier app: the
+ * food is bought by number, so the amount becomes how many to buy and the
+ * measure goes in "How used". Dropping the unit instead is how 400 g of
+ * chickpeas became 400 tins. If the name goes on to be a food that is measured
+ * — "Cloves" is on the way to "Cloves (ground)" — the measure comes back.
+ */
+export function settleRow(source, row) {
+  if (row.taken) {
+    const { before, after } = row.taken;
+    if (row.qty === after.qty && row.descriptor === after.descriptor) Object.assign(row, before);
+    delete row.taken;
+  }
+  const choice = unitChoices(source, row.name, row);
+  if (choice.kind === 'choose' && !choice.options.includes(row.unit)) row.unit = choice.options[0];
+  if (choice.kind !== 'fixed') return choice;
+  const measure = kitchenMeasure(row.unit);
+  const num = parseMeasureQty(row.qty);
+  if (choice.unit === 'qty' && num > 0 && (measure || row.unit === 'g' || row.unit === 'mL')) {
+    const before = { qty: row.qty, unit: row.unit, descriptor: row.descriptor };
+    const used = `${formatMeasureQty(num)} ${measure ?? row.unit}`;
+    row.qty = String(countFor(row.name, measure ? { ml: num * MEASURE_ML[measure] } : row.unit === 'g' ? { g: num } : { ml: num }));
+    row.descriptor = [used, row.descriptor.trim()].filter(Boolean).join(', ');
+    row.taken = { before, after: { qty: row.qty, descriptor: row.descriptor } };
+  }
+  row.unit = choice.unit;
+  return choice;
+}
+
 const editedFields = (r) => JSON.stringify(Object.values(EDITED).map((read) => (r ? read(r) : null)));
 
 /** A heading item in a draft's rows: every line below it, to the next, is in that section. */
@@ -293,6 +327,17 @@ function lineToRow(source, line) {
   // A unit the ingredient no longer allows reads as its shopping unit, which is
   // what the quantity is stored in.
   const choice = unitChoices(source, row.name);
+  if (line.displayUnit && choice.unit === 'qty') {
+    // A cup or spoon of something bought by number. The quantity stored with it
+    // is millilitres, so it opens as how many to buy, with the measure in "How
+    // used" — and is saved as shown, touched or not (`opened` is not set).
+    row.was = parseMeasureQty(line.quantity);
+    row.qty = String(line.displayQty ?? '');
+    settleRow(source, row);
+    delete row.taken;
+    row.opened = null;
+    return row;
+  }
   if (choice.kind === 'choose' && !choice.options.includes(row.unit)) row.unit = choice.options[0];
   if (choice.kind === 'fixed') row.unit = choice.unit;
   row.opened = rowKey(row);
@@ -357,6 +402,7 @@ function rowToLine(source, row, newIngredients) {
     return { line };
   }
 
+  if (unitChoices(source, name, row).unit === 'qty') { row = { ...row }; settleRow(source, row); }
   const qtyText = row.qty.trim();
   const descriptor = row.descriptor.trim();
   const known = findIngredient(source, name) ?? newIngredients.find((i) => normName(i.name) === normName(name));

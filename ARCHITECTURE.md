@@ -1012,7 +1012,9 @@ alphabetical, never insertion order.
 A line whose ingredient carries a preference note displays it (FR-ING-4).
 
 Amounts are shown as they can be bought (`formatToBuy`): whole things rounded
-up, grams and millilitres to the next 10, kilograms and litres from 1000.
+up, grams and millilitres to the next 10, kilograms and litres from 1000. Thyme
+and rosemary are bunches: recipes count them in sprigs, about 20 to a bunch, and
+nobody can buy a sprig.
 
 ### 10.2 Printing
 
@@ -1121,9 +1123,9 @@ one thing in a shop designed for that: the signs over the aisles.
   "Still to cook": that is most of the menu until the next shop, and nothing is
   wrong with it. Only a meal left over twice is yellow (FR-MENU-5). Meals "For
   the next shop" can still have their number of servings changed.
-- **A number says what it counts** where the name does not ("31 cloves"). A
-  number that must be grams, such as 420 tins, is flagged and not corrected: the
-  recipe is where to put that right.
+- **A number says what it counts** where the name does not ("4 cloves"). A
+  number that cannot be right, such as 420 tins or a spoonful read as a count, is
+  flagged and not corrected: the recipe is where to put that right (§12.3).
 - **Light, unless a phone is told otherwise** in Setup (0.8.1, `look.js`). It
   used to follow the phone's own setting, which made it dark for people who had
   never asked for that here.
@@ -1210,6 +1212,36 @@ sanitisation happens *after* the main app is built, so the report is the
 deliverable, not a blocking gate.
 
 ---
+
+### 12.3 Counted foods, measured (0.10.0)
+
+A lemon is bought by number and cooked by the spoon. No factor takes one to the
+other, but the file held one anyway: "1 TBsp" stored as `quantity: 20`, its
+millilitres, which every list read as 20 lemons. Weights had gone the same way
+("420 g" as 420 tins). 125 lines in 105 recipes, found and agreed 27 Dec 2026.
+
+- **The rule** (FR-REC-6), chosen by the household: the amount is how many to
+  buy, and the measure goes in the line's note. `{ quantity: "1", unit: "qty",
+  descriptor: "1 TBsp" }`. A number to buy with a `displayUnit` beside it was the
+  alternative. It was rejected because the earlier app drops the display measure
+  when it saves a counted line, and keeps the note.
+- **Every way in** goes through `settleRow` (`recipes-format.js`): opening an old
+  line, picking the ingredient for a website's "1 tbsp" or "400 g", and saving.
+  `countFor` (`units.js`) suggests how many; the person can change it.
+- **The correction** is a list (`core/corrections.js`), not a rule run over
+  everything, because it was the list that was agreed. A line is changed only if
+  it still holds the amount listed, or what the earlier app leaves of it ("1" for
+  "1 TBsp"). Anything else like it is offered, not changed. Seven need someone
+  who knows the dish.
+- **A copy first** (FR-REC-7): `update(change, { backup: true })` writes the file
+  being replaced to `backup/<name> <date>.json` beside it and reads it back
+  before writing. An earlier copy is never replaced. If the recipe file changes
+  in between, the write is refused as always and a copy is taken of the new one.
+- **Not while a shop is on**, because a few lines change ingredient, and nothing
+  leaves the list during a shop.
+- **Known hazard**: the earlier app retries a refused recipe write once with a
+  fresh eTag and its whole old copy. Left open through the correction, it can undo
+  it. Setup says to close it first, and offers the correction again if it is undone.
 
 ## 13. Technology choices
 
@@ -1423,6 +1455,7 @@ Deliberately minimal, and appropriate to the deployment:
 | FR-REC-3 last selected | §9, §15.3 |
 | FR-REC-4 signal in the picker | §9.1, §15.3 |
 | FR-REC-5 no bulk delete | Not implemented — deliberate absence |
+| FR-REC-6 number and measure, FR-REC-7 copy first, FR-ING-5 | §12.3, `core/counted.js`, `data/recipes.js` |
 | FR-STA-1/2 staples | §9 (property of ingredient), §10 step 3 |
 | FR-MENU-1–6 lifecycle | §9.1; FR-MENU-1 and FR-MENU-6 bounded by §5.9, §8.1 |
 | FR-MENU-7 carry-over section | §9.1, §10 step 6 |

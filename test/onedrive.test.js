@@ -164,6 +164,19 @@ describe('the recipe file, in the shared folder', () => {
     expect(await files.put('/FridgeList/recipes-data.json', 'new', { ifNoneMatch: '*' })).toBe(CONFLICT);
   });
 
+  it('is copied into a backup folder beside it, made if need be, in the folder it is really in', async () => {
+    const { g } = household();
+    const files = createOneDriveFiles({ drive: driveFor(g, 'theo') });
+    const at = '/FridgeList/recipes-data.json';
+    expect(await files.readBeside(at, 'backup/one.json')).toBe(null);
+    expect(await files.putBeside(at, 'backup/one.json', 'as it was')).toHaveProperty('etag');
+    expect(g.read('dad', 'FridgeList/backup/one.json')).toBe('as it was');          // Dad's folder, through Theo's shortcut
+    expect(await files.readBeside(at, 'backup/one.json')).toBe('as it was');
+    expect(await files.putBeside(at, 'backup/one.json', 'something else')).toBe(CONFLICT);
+    expect(g.read('dad', 'FridgeList/backup/one.json')).toBe('as it was');
+    expect(await files.putBeside(at, 'backup/two.json', 'another')).toHaveProperty('etag');
+  });
+
   it('with no shared folder, says so rather than reading as missing', async () => {
     const { g } = household();
     const files = createOneDriveFiles({ drive: driveFor(g, 'greta') });

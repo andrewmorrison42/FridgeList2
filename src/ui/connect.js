@@ -170,8 +170,8 @@ const planOf = (raw) => (planned.from === raw ? planned : (planned = { from: raw
  */
 function correctionsSection(app, { onAction }) {
   if (!app.recipes.raw || app.recipes.mode !== 'file') return null;
-  const { ready, reword, rice, decide, found, more } = planOf(app.recipes.raw);
-  const agreed = [...ready, ...reword, ...rice];
+  const { ready, reword, rice, serves, decide, found, more } = planOf(app.recipes.raw);
+  const agreed = [...ready, ...reword, ...rice, ...serves];
   const fix = app.ui.fix ?? (app.ui.fix = { chosen: new Set(), out: null, error: null, busy: false });
   const asked = [...decide, ...found, ...more];
   if (!agreed.length && !asked.length && !fix.out) return null;
@@ -196,6 +196,7 @@ function correctionsSection(app, { onAction }) {
     ready.length > 0 && h('p', { class: 'warn-text' }, `${ready.length} amounts in the recipes ask for far too many, such as 20 lemons where the recipe uses 1 TBsp.`),
     reword.length > 0 && h('p', { class: 'hint' }, `${reword.length} ${reword.length === 1 ? 'note gives' : 'notes give'} a measure without saying it is what to use: “1 TBsp” becomes “use 1 TBsp”.`),
     rice.length > 0 && h('p', { class: 'hint' }, `${rice.length} rice amounts go from grams to cups, at 200 g of uncooked rice to a cup.`),
+    serves.length > 0 && h('p', { class: 'hint' }, `${serves.length === 1 ? 'One recipe changes how many it serves' : `${serves.length} recipes change how many they serve`}, with the rice to suit.`),
     agreed.length > 0 && [
       h('details', {},
         h('summary', {}, `See all ${agreed.length}`),

@@ -7,7 +7,7 @@
 import { findIngredient, useNote, parseMeasureQty, formatMeasureQty, measureToShoppingQty, MEASURE_ML, SHOPPING_UNITS } from './recipes-format.js';
 import { countFor, TOO_MANY } from './units.js';
 import { CORRECTIONS, SWAPS, TO_DECIDE } from './corrections.js';
-import { IN_CUPS, NOT_RICE, IN_METHOD, MORE } from './rice.js';
+import { IN_CUPS, NOT_RICE, IN_METHOD, MORE, SERVES } from './rice.js';
 
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 const isCounted = (source, name) => (findIngredient(source, name)?.shoppingUnit || 'qty') === 'qty' && !!findIngredient(source, name);
@@ -50,6 +50,7 @@ function holds(line, was, used) {
  *   found    wrong in the same way, but not on the list
  *   reword   right, with a note that does not say it is what to use
  *   rice     rice in grams, to be in cups (rice.js)
+ *   serves   how many it feeds put right, and the rice with it
  *   more     little rice for the number served: more is offered
  *   skipped  on the list, but changed since: left alone
  *   done     how many of the list are right already
@@ -57,7 +58,7 @@ function holds(line, was, used) {
 export function planCorrections(source) {
   const byId = new Map((source.recipes ?? []).map((r) => [r.id, r]));
   const seen = new Set();
-  const out = { ready: [], decide: [], found: [], reword: [], rice: [], more: [], skipped: [], done: 0 };
+  const out = { ready: [], decide: [], found: [], reword: [], rice: [], serves: [], more: [], skipped: [], done: 0 };
   const entry = (r, i, to, more = {}) => {
     const line = r.ingredients[i];
     seen.add(line);
@@ -97,6 +98,16 @@ export function planCorrections(source) {
     const [r, i] = riceIn(recipe, grams(name, was));
     if (i >= 0) out.rice.push(entry(r, i, to, { was: `${was} g` }));
   }
+  for (const [id, from, to, cups, had] of SERVES) {
+    const [r, i] = riceIn(id, (l) => /^rice: /i.test(l.ingredientName));
+    if (i < 0 || Number(r.servings) !== from) continue;
+    // Rice somebody has set themselves is theirs.
+    const l = r.ingredients[i];
+    const listed = IN_CUPS.find(([x]) => x === id);
+    const known = l.displayUnit === 'cup' ? had.includes(l.displayQty) : grams(listed[1], listed[2])(l);
+    const e = entry(r, i, { servings: to, ...(known && { cups }) }, { was: from, name: '' });
+    out.serves.push({ ...e, key: `${e.key}|serves` });
+  }
   for (const [id, cups, better] of MORE) {
     const listed = IN_CUPS.find(([x]) => x === id);
     const [r, i] = riceIn(id, (l) => /^rice: /i.test(l.ingredientName)
@@ -128,6 +139,7 @@ export const linesIn = (entries) => new Set(entries.map((e) => `${e.id}|${e.inde
 
 /** What a correction does, in words: "20 → 1, use 1 TBsp". */
 export function correctionText({ was, to }) {
+  if (to.servings) return `serves ${was} → ${to.servings}${to.cups ? `, with ${to.cups} cup of rice` : ''}`;
   if (to.cups) return `${was} → ${to.cups} cup${to.note ? `, ${to.note}` : ''}`;
   if (to.note) return `note becomes “${to.note}”`;
   if (to.name && to.quantity === undefined) return `becomes ${to.name}`;
@@ -144,12 +156,14 @@ export function applyCorrections(source, chosen = []) {
   const plan = planCorrections(source);
   const keys = new Set(chosen);
   // More rice after rice in cups: the same line can be in both.
-  const jobs = [...plan.ready, ...plan.reword, ...plan.rice, ...[...plan.decide, ...plan.found, ...plan.more].filter((e) => keys.has(e.key))];
+  const jobs = [...plan.ready, ...plan.reword, ...plan.rice, ...plan.serves, ...[...plan.decide, ...plan.found, ...plan.more].filter((e) => keys.has(e.key))];
   if (!jobs.length) return { source, unchanged: true, changed: 0, skipped: plan.skipped };
   const next = structuredClone(source);
   const recipes = new Map(next.recipes.map((r) => [r.id, r]));
   for (const { id, index, to } of jobs) {
     const lines = recipes.get(id).ingredients;
+    if (to.servings) recipes.get(id).servings = to.servings;
+    if (to.servings && !to.cups) continue;
     if (to.name && !findIngredient(next, to.name)) {
       const top = Math.max(0, ...next.ingredients.map((i) => Number(i.id)).filter(Number.isFinite));
       next.ingredients.push({ id: top + 1, name: to.name, shoppingUnit: to.unit, aisle: to.aisle ?? 'Uncategorised', shoppingCategory: to.category ?? 'Other' });

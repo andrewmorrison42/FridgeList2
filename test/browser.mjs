@@ -351,7 +351,7 @@ const sharing = {
     assert.equal(await beef('.on-paper').textContent(), 'Needs a 1.25 kg piece');
     // Two meals: each with its size, and neither named twice.
     await dad.page.evaluate(() => app.planRecipe('corned-beef', 6));
-    const text = dad.page.locator('.dept li', { hasText: 'Corned beef' }).locator('.grow');
+    const text = dad.page.locator('.dept li .grow', { has: dad.page.locator('.size') });
     await dad.page.waitForFunction(() => document.querySelector('.dept .size')?.textContent.includes(' for '));
     assert.equal((await text.innerText()).replace(/\s+/g, ' '),
       "Corned beef Needs a 1.25 kg piece for Bushman's Corned Beef, a 1.5 kg piece for Corned Beef");

@@ -147,17 +147,13 @@ export async function createApp({ storage } = {}) {
     /** The generated list for the current shop, derived — never stored (§5.5). */
     list() {
       const { id } = currentShop(store.events);
-      const dismissed = new Set(
-        [...store.state].filter(([k, v]) => k.startsWith(`carryover:${id}:`) && v.value === true)
-          .map(([k]) => k.split(':')[2]),
-      );
       const prefix = `line:${id}:`;
       const said = (what) => new Set(
         [...store.state].filter(([k, v]) => k.startsWith(prefix) && k.endsWith(`:${what}`) && v.value === true)
           .map(([k]) => k.slice(prefix.length, -what.length - 1)),
       );
       const out = generate(this.library, {
-        events: store.events, shopId: id, waitList: this.waitList(), dismissed, added: said('present'), state: store.state,
+        events: store.events, shopId: id, waitList: this.waitList(), added: said('present'),
       });
       const have = said('suppressed');
       const ticked = said('done');
@@ -165,17 +161,15 @@ export async function createApp({ storage } = {}) {
         if (!have.has(l.ingredientId) || ticked.has(l.ingredientId)) return l;
         // "Have it" settled what was asked for then, the Wait List included. An
         // item on the Wait List now was asked for since: that much is needed.
-        const sources = l.sources.filter((s) => s.kind === 'waitlist');
+        const sources = l.sources.filter((s) => s.kind === 'waitlist' || s.kind === 'missed');
         return sources.length > 0 && { ...l, sources, qty: sources.reduce((sum, s) => sum + s.qty, 0) };
       }).filter(Boolean);
       // A ticked line is always on the list, even if what it was for has gone
       // (§5.9): someone has it in their trolley, and their tick must be seen.
       for (const lineId of ticked) {
         if (out.lines.some((l) => l.ingredientId === lineId)) continue;
-        for (const from of [out.atHome, out.carryOver]) {
-          const i = from.findIndex((l) => l.ingredientId === lineId);
-          if (i >= 0) out.lines.push(...from.splice(i, 1));
-        }
+        const i = out.atHome.findIndex((l) => l.ingredientId === lineId);
+        if (i >= 0) out.lines.push(...out.atHome.splice(i, 1));
         if (out.lines.some((l) => l.ingredientId === lineId)) continue;
         const ing = this.library.ingredients.get(lineId);
         out.lines.push({
@@ -189,7 +183,24 @@ export async function createApp({ storage } = {}) {
 
     waitList() {
       return openWaitList(store.state, (p) => p.ingredientId ?? freeTextId(p.text)).map(({ id, payload: p }) =>
-        ({ id, ingredientId: p.ingredientId ?? null, text: p.text ?? null, note: p.note ?? null, qty: p.qty ?? 1 }));
+        ({ id, ingredientId: p.ingredientId ?? null, text: p.text ?? null, note: p.note ?? null, qty: p.qty ?? 1,
+          needs: p.needs ?? null }));
+    },
+
+    /**
+     * What each recipe is still short of: missed at a shop, and not ticked in
+     * this one or taken off the Wait List since.
+     * @returns {Map<recipeId, string[]>} ingredient names
+     */
+    missing() {
+      const { id } = currentShop(store.events);
+      const out = new Map();
+      for (const item of this.waitList()) {
+        if (!item.needs || store.state.get(`line:${id}:${item.ingredientId}:done`)?.value === true) continue;
+        const name = this.library.ingredients.get(item.ingredientId)?.name ?? item.ingredientId;
+        for (const { recipeId } of item.needs) out.set(recipeId, [...(out.get(recipeId) ?? []), name]);
+      }
+      return out;
     },
 
     // -- actions ------------------------------------------------------------
@@ -273,11 +284,6 @@ export async function createApp({ storage } = {}) {
       return { who, letter: initialsFor([...onRoster.values(), ...[...who.values()].flat()]) };
     },
 
-    dismissCarryOver(ingredientId) {
-      const { id, phase } = currentShop(store.events);
-      return record(me().emit('carryover.dismissed', { shopId: id, ingredientId, dismissed: true }, phase));
-    },
-
     /** Generate: carry-over transitions, then the proposal. Draft only (§5.7). */
     generateList() {
       const { id } = currentShop(store.events);
@@ -322,6 +328,24 @@ export async function createApp({ storage } = {}) {
       // it was counted then (FR-HIST-1).
       const chosen = [...selections(store.events).values()]
         .filter((s) => s.status !== COOKED || s.plannedFor === id).map((s) => s.recipeId);
+      // What nobody got for a recipe goes on the Wait List, saying which recipe
+      // wants it and how much. Added before the close, so a tick made in the
+      // shop that arrives late still counts it as bought (openWaitList).
+      const ticked = (lineId) => store.state.get(`line:${id}:${lineId}:done`)?.value === true;
+      const waiting = this.waitList().filter((i) => i.needs);
+      const missed = this.list().lines.filter((l) => !ticked(l.ingredientId)).flatMap((l) => {
+        const needs = new Map();
+        for (const { kind, recipeId, qty, size, misread } of l.sources) {
+          if (kind !== 'recipe' && kind !== 'missed') continue;
+          needs.set(recipeId, { recipeId, qty: (needs.get(recipeId)?.qty ?? 0) + qty,
+            ...(size && { size }), ...(misread && { misread }) });
+        }
+        if (needs.size === 0) return [];
+        const itemId = waiting.find((i) => i.ingredientId === l.ingredientId)?.id ?? `miss-${id}-${l.ingredientId}`;
+        return [me().emit('waitlist.item',
+          { itemId, ingredientId: l.ingredientId, present: true, needs: [...needs.values()] }, 'open')];
+      });
+      if (missed.length) record(missed);
       const ev = me().emit('shop.closed', {
         shopId: id, closed: true, nextShopId: nextShopId(id),
         selections: chosen, closedAt: new Date().toISOString(),

@@ -7,18 +7,16 @@
 
 import { toShoppingUnit, scaleForServings } from './units.js';
 import { selections, weeksLeft } from './carryover.js';
-import { merge } from './merge.js';
 import { sizeOf } from './size.js';
 
 /**
  * @param {object} library  { recipes: Map, ingredients: Map }
- * @param {object} plan     { events, shopId, waitList, dismissed, added }
+ * @param {object} plan     { events, shopId, waitList, added }
  *   `added`: ingredients someone has said are needed on this shop — "Need it"
- *   on an at-home line or a left-over one.
- *   `state`: the events merged, if the caller has them so already.
- * @returns {{ lines: Array, atHome: Array, carryOver: Array, problems: Array }}
+ *   on an at-home line.
+ * @returns {{ lines: Array, atHome: Array, problems: Array }}
  */
-export function generate(library, { events, shopId, waitList = [], dismissed = new Set(), added = new Set(), state = merge(events) }) {
+export function generate(library, { events, shopId, waitList = [], added = new Set() }) {
   const { recipes, ingredients } = library;
   const sels = [...selections(events).values()].filter((s) => !s.cooked);
   const problems = [];
@@ -28,7 +26,6 @@ export function generate(library, { events, shopId, waitList = [], dismissed = n
   // total, and the merge would keep one of them, possibly the smaller: you
   // would buy too few onions and nothing would say so. §5.5.
   const main = new Map();
-  const carriedOnly = new Map();
 
   const add = (bucket, ingredientId, qty, source) => {
     // A Wait List item typed in rather than picked from the ingredient list has
@@ -84,37 +81,23 @@ export function generate(library, { events, shopId, waitList = [], dismissed = n
     if (ing.isStaple) add(main, ing.id, ing.stapleQty ?? 1, { kind: 'staple' });
   }
 
-  // 4. Open Wait List items.
+  // 4. Open Wait List items. One that was missed for a recipe (it was not
+  // bought when a shop finished) carries that recipe's amount. A meal planned
+  // afresh for this shop asks for it already, so it is not counted twice.
+  const plannedNow = new Set(sels.filter((s) => weeksLeft(s, shopId) === 0).map((s) => s.recipeId));
   for (const item of waitList) {
     const id = item.ingredientId ?? freeTextId(item.text);
-    add(main, id, item.qty ?? 1, { kind: 'waitlist', itemId: item.id, note: item.note, text: item.ingredientId ? null : item.text });
+    if (item.needs?.length) {
+      for (const { recipeId, qty, ...reason } of item.needs) {
+        if (!plannedNow.has(recipeId)) add(main, id, qty, { ...reason, kind: 'missed', itemId: item.id, recipeId });
+      }
+    } else {
+      add(main, id, item.qty ?? 1, { kind: 'waitlist', itemId: item.id, note: item.note, text: item.ingredientId ? null : item.text });
+    }
   }
 
-  // 6. Meals left over from an earlier shop. FR-MENU-7. What happened to each
-  //    ingredient then decides what happens now. Said while planning as well as
-  //    once the shop is on: the cupboard to look in is at home.
-  const is = (shop, id, what) => state.get(`line:${shop}:${id}:${what}`)?.value === true;
-  const left = sels.filter((s) => weeksLeft(s, shopId) > 0).flatMap((sel) => {
-    const shops = [sel.plannedFor, ...sel.carriedInto].filter((s) => s && s !== shopId);
-    return linesOf(sel).map((l) => ({
-      ...l, sel,
-      // Bought for this meal, or said to be in the house already.
-      got: shops.some((s) => is(s, l.ingredientId, 'done') || is(s, l.ingredientId, 'suppressed')
-        || state.get(`carryover:${s}:${l.ingredientId}`)?.value === true),
-      // Usually in, and nobody said otherwise: it was never on the list to buy.
-      usual: ingredients.get(l.ingredientId).startsAtHome && !shops.some((s) => is(s, l.ingredientId, 'present')),
-    }));
-  });
-  // Nobody bought it, so there is nothing to ask: it is still needed (7.1).
-  const missed = (l) => !l.got && !l.usual;
-  for (const l of left.filter(missed)) add(main, l.ingredientId, l.qty, { kind: 'carried', recipeId: l.sel.recipeId, ...reasonOf(l) });
-  // The rest may have been used for something else since. An ingredient on the
-  // list for another reason is being bought regardless, so there is nothing to
-  // check and it does not appear here (7.3).
-  for (const l of left.filter((x) => !missed(x))) {
-    if (main.has(l.ingredientId) || dismissed.has(l.ingredientId)) continue;     // dismissed for this shop only
-    add(carriedOnly, l.ingredientId, l.qty, { kind: 'carried', recipeId: l.sel.recipeId, ...reasonOf(l) });
-  }
+  // A meal left over from an earlier shop puts nothing on the list by itself:
+  // only what was missed for it, which is on the Wait List (above). FR-MENU-7.
 
   // Ingredients the household usually has in — Pantry items, when that option
   // is on — start in "at home already" rather than on the buy list, with one
@@ -127,19 +110,9 @@ export function generate(library, { events, shopId, waitList = [], dismissed = n
     main.delete(id);
     atHome.push(line);
   }
-  for (const [id, line] of carriedOnly) {
-    // "Need it" puts it on the list proper. A pantry item goes with the others
-    // at home, not among the things to check: there are too many of those.
-    if (added.has(id)) main.set(id, line);
-    else if (ingredients.get(id)?.startsAtHome) atHome.push(line);
-    else continue;
-    carriedOnly.delete(id);
-  }
-
   return {
     lines: [...main.values()],
     atHome,
-    carryOver: [...carriedOnly.values()],
     problems,
   };
 }

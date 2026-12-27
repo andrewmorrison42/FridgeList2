@@ -26,7 +26,7 @@ describe('reading the file', () => {
     // put 125,000 mL on the list.
     const lib = toLibrary(fresh());
     const d = createDevice('d1');
-    const events = [d.emit('menu.selection', { recipeId: 'mushroom-risotto', present: true, servings: 4 }, 'draft')];
+    const events = [d.emit('menu.selection', { recipeId: 'mushroom-risotto', present: true, servings: 4, plannedFor: 'shop:genesis' }, 'draft')];
     const { lines, atHome } = generate(lib, { events, shopId: 'shop:genesis' });
     // Wine is a Pantry item, so with "pantry starts at home" on it may be in either.
     const wine = [...lines, ...atHome].find((l) => l.name === 'Wine: white');

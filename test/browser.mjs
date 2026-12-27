@@ -173,7 +173,9 @@ const week = {
     await p.button('Finish anyway').tap();
     await p.planning();
     await p.tab('Wait list');
-    await p.sees('Nothing waiting.');
+    // What was ticked is gone; what was missed for the meal waits instead.
+    await p.sees(`Missed for ${MEAL}`);
+    assert.equal(await p.page.locator('.waitlist li', { hasText: 'birthday candles' }).count(), 0);
   },
   'a meal that has been cooked can be planned again': async () => {
     await p.tab('Plan');
@@ -196,35 +198,31 @@ const week = {
     await p.tab('Plan');
     assert.equal(await p.page.locator('.meal').count(), 0);
   },
-  'a meal left over: what was not bought is on the list, what was is asked about at home, and named at the end': async () => {
+  'what was not bought for a meal goes on the Wait List, flags the recipe, and is all that carries over': async () => {
     await p.planMeal();
     await p.button('Start shopping').tap();
     await p.shopping();
     // Everything but the leek.
     await p.page.evaluate(() => app.outstanding().filter((l) => l.name !== 'Leek').forEach((l) => app.setDone(l.ingredientId, true)));
     await p.button('Finish shopping').tap();
+    await p.sees('goes on the Wait list');
     await p.button('Finish anyway').tap();
     await p.planning();
+    await p.tab('Wait list');
+    await p.sees(`Missed for ${MEAL}`);
+    await p.tab('Plan');
+    await p.page.locator('.chosen .missing', { hasText: 'Leek' }).waitFor();
     await p.tab('List');
     await p.page.locator('.dept li', { hasText: 'Leek' }).waitFor();
-    const check = p.page.locator('.carry');
-    const mushrooms = check.locator('li', { hasText: 'Mushrooms' });
-    assert.equal(await mushrooms.isVisible(), false);                    // straight after a shop, one line
-    await check.locator('summary').tap();
-    await mushrooms.waitFor();
     assert.equal(await p.page.locator('.dept li', { hasText: 'Mushrooms' }).count(), 0);
     await p.button('Start shopping').tap();
     await p.shopping();
-    await check.waitFor();
-    assert.equal(await mushrooms.isVisible(), false);                    // and in the shop
     await p.page.evaluate(() => app.outstanding().forEach((l) => app.setDone(l.ingredientId, true)));
-    await p.page.locator('.phase', { hasText: 'to check' }).waitFor();
     await p.button('Finish shopping').tap();
-    await p.sees('still at home');
-    await p.page.locator('.unchecked li', { hasText: 'Mushrooms' }).waitFor();
-    await p.button('Finish anyway').tap();
+    await p.button('Finish shopping').last().tap();
     await p.planning();
     await p.tab('Plan');
+    assert.equal(await p.page.locator('.missing').count(), 0);
     await p.button(`Remove ${MEAL}`).tap();
     await p.page.locator('.meal').waitFor({ state: 'detached' });
   },

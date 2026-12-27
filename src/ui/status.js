@@ -14,9 +14,7 @@ const SLIDERS = '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" str
 function phaseWords(app) {
   if (app.shop.phase !== 'open') return 'Planning';
   const left = app.outstanding().length;
-  if (left > 0) return `Shopping, ${left} left`;
-  const check = app.list().carryOver.length;
-  return check > 0 ? `Shopping, ${check} to check` : 'Shopping, all got';
+  return left > 0 ? `Shopping, ${left} left` : 'Shopping, all got';
 }
 
 /** How current this phone is, in a few words, claiming no more than it knows. */
@@ -107,9 +105,6 @@ export function closeReport(app) {
       h('h2', { class: 'sign low' }, h('span', {}, label), h('span', { class: 'count' }, String(rows.length))),
       h('ul', {}, rows.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), h('span', { class: 'qty' }, amountToBuy(l))))));
   });
-  // Left over from a meal not cooked, and nobody has said if it is still there.
-  // Not on the list, so nothing else will mention it. FR-MENU-7.
-  const unchecked = app.list().carryOver;
   const twice = app.boughtTwice();
   const nameOf = new Map(app.list().lines.map((l) => [l.ingredientId, l.name]));
   const stale = app.roster.filter((r) => r.stale && !r.isSelf);
@@ -119,15 +114,12 @@ export function closeReport(app) {
     pageSign('Finish shopping?'),
 
     outstanding.length === 0
-      ? unchecked.length === 0 && h('p', { class: 'ok' }, 'Everything on the list is ticked.')
+      ? h('p', { class: 'ok' }, 'Everything on the list is ticked.')
       : h('div', {},
           h('p', { class: 'ok' }, outstanding.length === 1 ? 'Nobody has ticked this:' : `Nobody has ticked these ${outstanding.length}:`),
+          h('p', { class: 'hint' }, 'What is for a recipe goes on the Wait list, and is bought next time.'),
           bySection(outstanding),
         ),
-
-    unchecked.length > 0 && h('div', { class: 'unchecked' },
-      h('p', { class: 'ok' }, `Nobody has said whether ${unchecked.length === 1 ? 'this is' : `these ${unchecked.length} are`} still at home:`),
-      bySection(unchecked)),
 
     // Informational only (FR-SYNC-4.2): nothing to decide, but worth a look
     // in the trolleys before the receipt.

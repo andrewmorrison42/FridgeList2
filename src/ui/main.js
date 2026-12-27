@@ -12,7 +12,8 @@ import { connectView, newPhoneCard, codeIn } from './connect.js';
 import {
   recipeToDraft, blankRow, rebaseDraft, moveItem, deleteRecipe, setFeature, setStaple, removeStaple, setIngredient,
 } from '../core/recipes-format.js';
-import { applyCorrections, linesToCount, setCounted } from '../core/counted.js';
+import { linesToCount, setCounted } from '../core/counted.js';
+import { correctAll } from '../core/agreed.js';
 import { parseImportPaste, draftFromImport, GRAB_RECIPE_BOOKMARKLET } from '../core/web-import.js';
 import { recipeToText, recipeToHtml } from '../core/recipe-text.js';
 
@@ -387,7 +388,7 @@ export async function mount(root, { storage } = {}) {
         const fix = app.ui.fix;
         if (fix.busy || app.shop.phase === 'open') break;
         fix.busy = true; fix.error = null; fix.out = null; render();
-        const out = await app.changeRecipes((src) => applyCorrections(src, [...fix.chosen]), { backup: true });
+        const out = await app.changeRecipes((src) => correctAll(src, [...fix.chosen]), { backup: true });
         fix.busy = false;
         if (out.error) { fix.error = out.error; break; }
         fix.chosen.clear();

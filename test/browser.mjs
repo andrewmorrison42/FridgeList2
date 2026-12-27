@@ -323,8 +323,8 @@ const sharing = {
     await dad.planning();
     await dad.page.evaluate(() => { location.hash = 'settings'; });
     const fix = dad.page.locator('.corrections');
-    await fix.getByRole('button', { name: 'Save a copy, then correct 149' }).tap();
-    await dad.sees('149 lines corrected');
+    await fix.getByRole('button', { name: 'Save a copy, then correct 456' }).tap();
+    await dad.sees('456 changes made');
     const [, where] = (await fix.locator('.ok').innerText()).match(/saved in (.*\.json)\.$/);
     assert.equal(graph.read('dad', where), SEED);
     const line = () => JSON.parse(graph.read('dad', 'FridgeList/recipes-data.json')).recipes

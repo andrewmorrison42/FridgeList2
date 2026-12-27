@@ -256,6 +256,20 @@ export function formatMeasureQty(num) {
 
 export const measureToShoppingQty = (num, unit, name = '') => Math.round((num * MEASURE_ML[unit] * cupGrams(name)) / 250);
 
+/**
+ * What to buy for a measure typed over an earlier one of the same food. Where
+ * the line had a weight of its own, such as 2 cups of grated cheese at 240 g,
+ * it keeps that much to the cup. Otherwise, and always for rice, it is the usual
+ * weight.
+ */
+function remeasured(orig, name, num, unit) {
+  const usual = measureToShoppingQty(num, unit, name);
+  const had = MEASURE_ML[orig?.displayUnit] && normName(orig.ingredientName) === normName(name) ? parseMeasureQty(orig.displayQty) : 0;
+  const weight = Number(orig?.quantity);
+  if (cupGrams(name) !== cupGrams() || !(had > 0) || !(weight > 0) || Math.abs(weight - measureToShoppingQty(had, orig.displayUnit, name)) <= 1) return usual;
+  return Math.max(1, Math.round((weight * num * MEASURE_ML[unit]) / (had * MEASURE_ML[orig.displayUnit])));
+}
+
 const kitchenMeasure = (u) => {
   const t = String(u ?? '').trim().toLowerCase();
   if (t === 'cup' || t === 'cups') return 'cup';
@@ -437,7 +451,7 @@ function rowToLine(source, row, newIngredients) {
         : measure === 'tsp' ? 'whole numbers and ⅛ ¼ ½ ¾' : 'whole numbers and ½';
       return { error: `"${name}": "${qtyText}" isn't a valid amount in ${measure}. Allowed: ${allowed} (e.g. 1 ½).` };
     }
-    line = { ...base, ingredientName: known?.name ?? name, quantity: measureToShoppingQty(num, measure, known?.name ?? name),
+    line = { ...base, ingredientName: known?.name ?? name, quantity: remeasured(row.orig, known?.name ?? name, num, measure),
       unit: shopUnit ?? 'mL', displayQty: formatMeasureQty(num), displayUnit: measure };
   } else {
     if (parseMeasureQty(qtyText) === null) {

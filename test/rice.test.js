@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { importLibrary, recipeToDraft, applyDraft, blankRow, isHeading } from '../src/core/recipes-format.js';
 import { planCorrections, applyCorrections, correctionText } from '../src/core/counted.js';
-import { IN_CUPS, NOT_RICE, MORE, SERVES } from '../src/core/rice.js';
+import { IN_CUPS, NOT_RICE, SERVES } from '../src/core/rice.js';
 
 const seed = JSON.parse(readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8'));
 const recipe = (src, id) => src.recipes.find((r) => r.id === id);
@@ -44,28 +44,6 @@ describe('rice recipes in grams', () => {
     }
     expect(recipe(done, 'risotto-with-bacon-peas').method.join(' ')).toContain('Add 1 ½ cup risotto rice and 1l hot vegetable stock');
     expect(line(done, 'oven-baked-sausages-cherry-tomatoes', 'Pasta')).toMatchObject({ quantity: '375', unit: 'g', descriptor: 'risoni' });
-  });
-});
-
-describe('more rice where there is little of it', () => {
-  it('is offered at a quarter of a cup each, and only done when chosen', () => {
-    expect(plan.more).toHaveLength(MORE.length);
-    const prawn = plan.more.find((e) => e.id === 'prawn-curry');
-    expect(correctionText(prawn)).toBe('½ cup → 1 cup');
-    expect(line(done, 'prawn-curry', 'Rice: white').displayQty).toBe('½');
-    const all = applyCorrections(seed, plan.more.map((e) => e.key));
-    expect(line(all.source, 'prawn-curry', 'Rice: white')).toEqual({ ingredientName: 'Rice: white', quantity: 200, unit: 'g', displayQty: '1', displayUnit: 'cup' });
-    for (const [id, , cups] of MORE) expect(recipe(all.source, id).ingredients.find((l) => /^Rice: /.test(l.ingredientName)).displayQty).toBe(cups);
-    // Counted by line: all but one were being changed anyway.
-    expect(all.changed).toBe(applyCorrections(seed).changed + 1);
-    expect(planCorrections(all.source).more).toEqual([]);
-  });
-
-  it('is still offered after the change to cups, and not once somebody has changed the amount', () => {
-    expect(planCorrections(done).more).toHaveLength(MORE.length);
-    const src = structuredClone(done);
-    line(src, 'prawn-curry', 'Rice: white').displayQty = '¾';
-    expect(planCorrections(src).more.map((e) => e.id)).not.toContain('prawn-curry');
   });
 });
 

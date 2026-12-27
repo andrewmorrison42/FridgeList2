@@ -14,7 +14,7 @@
 
 import { h } from './dom.js';
 import { pageSign } from './sign.js';
-import { unitChoices, findIngredient, isHeading, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
+import { unitChoices, settleRow, findIngredient, isHeading, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
 
 const unitLabel = (u) => (!u || u === 'qty' ? 'each' : u);
 const unitKey = (raw, row) => JSON.stringify(unitChoices(raw, row.name, row));
@@ -22,15 +22,13 @@ const isNew = (raw, row) => row.name.trim() !== '' && !findIngredient(raw, row.n
 
 /** The unit box for a row, settling its unit to one the ingredient allows. */
 function unitControl(raw, row) {
-  const choice = unitChoices(raw, row.name, row);
+  const choice = settleRow(raw, row);
   const key = JSON.stringify(choice);
   if (choice.kind === 'choose') {
-    if (!choice.options.includes(row.unit)) row.unit = choice.options[0];
     return h('select', { 'aria-label': 'Unit', dataset: { unit: key }, onChange: (e) => { row.unit = e.target.value; } },
       choice.options.map((u) => h('option', { value: u, selected: u === row.unit }, u)));
   }
   if (choice.kind === 'fixed') {
-    row.unit = choice.unit;
     return h('span', { class: 'unit-fixed', title: 'Set by the ingredient list', dataset: { unit: key } }, unitLabel(choice.unit));
   }
   return h('input', { type: 'text', class: 'unit', placeholder: 'unit', value: row.unit, 'aria-label': 'Unit',
@@ -81,7 +79,17 @@ function headingItem(item, i, onAction) {
 
 function lineItem(raw, row, i, onAction) {
   let unit = unitControl(raw, row);
-  const swapUnit = () => { if (unit.dataset.unit !== unitKey(raw, row)) { const n = unitControl(raw, row); unit.replaceWith(n); unit = n; } };
+  const qty = h('input', { type: 'text', class: 'ing-qty', inputmode: 'decimal', placeholder: 'Amount',
+    value: row.qty, 'aria-label': 'Amount', onInput: (e) => { row.qty = e.target.value; } });
+  const used = h('input', { type: 'text', class: 'ing-desc', placeholder: 'How used',
+    value: row.descriptor, 'aria-label': 'How used', onInput: (e) => { row.descriptor = e.target.value; } });
+  const swapUnit = () => {
+    if (unit.dataset.unit === unitKey(raw, row)) return;
+    const n = unitControl(raw, row);
+    unit.replaceWith(n); unit = n;
+    // Settling the unit can move the measure into "How used", or back.
+    qty.value = row.qty; used.value = row.descriptor;
+  };
   let alloc;
   const redrawAlloc = () => { const n = newIngredientBlock(raw, row, swapUnit, redrawAlloc); alloc.replaceWith(n); alloc = n; };
   alloc = newIngredientBlock(raw, row, swapUnit, redrawAlloc);
@@ -109,13 +117,10 @@ function lineItem(raw, row, i, onAction) {
           onClick: () => onAction('draftRemoveRow', i) }, '✕'),
       ),
       h('div', { class: 'ing-line' },
-        h('input', { type: 'text', class: 'ing-qty', inputmode: 'decimal', placeholder: 'Amount',
-          value: row.qty, 'aria-label': 'Amount', onInput: (e) => { row.qty = e.target.value; } }),
-        unit,
-        h('input', { type: 'text', class: 'ing-desc', placeholder: 'How used',
-          value: row.descriptor, 'aria-label': 'How used', onInput: (e) => { row.descriptor = e.target.value; } }),
+        qty, unit, used,
       ),
     ),
+    row.was > 1 && h('p', { class: 'web-line' }, `The list was asking for ${row.was} of these. Check the amount to buy, then save.`),
     alloc,
   );
 }
@@ -161,6 +166,8 @@ export function editorView(app, { onAction }) {
     h('p', { class: 'hint' },
       'Pick an ingredient already in the book to keep its aisle on the shopping list. ',
       'For a new one, say where it goes and how it is bought. ▲ ▼ move a line; moving it past a heading puts it in that section.'),
+    h('p', { class: 'hint' },
+      'For something bought by number, the amount is how many to buy. What the cook measures goes in “How used”: 1 lemon, 1 TBsp.'),
     h('datalist', { id: 'ingredient-names' },
       (raw?.ingredients ?? []).map((i) => h('option', { value: i.name }))),
 

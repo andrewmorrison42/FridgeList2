@@ -159,6 +159,17 @@ bottom of the editor. From a recipe, **Copy** puts it on the clipboard laid out
 for an email or a message, and **Keep the screen on** stops the phone dimming
 while you cook (remembered per phone; also in Setup).
 
+For something bought by number, such as lemons, garlic or tins, the **amount is
+how many to buy** and what the cook measures goes in **How used**: 1 Lemon,
+"1 TBsp". Opening an older recipe, or importing one from a website, fills both in
+and suggests the number.
+
+**Setup → Recipes** offers to correct the recipes that ask for far too many (20
+lemons where the recipe uses 1 TBsp). It first saves a dated copy of the recipe
+file in a `backup` folder beside it, and changes nothing if it cannot. Close the
+earlier Fridge List app on every phone before using it, and open it again after.
+To go back, replace `recipes-data.json` with the copy.
+
 **Import from website** (on the Recipes tab) takes a recipe pasted from a site:
 either what the **🛒 Grab Recipe** bookmark copies — set it up from the import
 screen; it is the same bookmark the earlier app used — or the whole page,
@@ -169,7 +180,8 @@ its row and the likeliest ingredients offered, and nothing is saved until
 A new ingredient typed into a recipe asks where it goes on the shopping list
 (category and aisle) and how it is bought (weight, volume or counted). **Setup →
 Ingredient list** shows every ingredient's category, aisle and unit, and flags
-the ones still needing any of them.
+the ones still needing any of them. Changing one from weight or volume to counted
+asks how many to buy in each recipe that uses it.
 
 **Setup → Shopping list** holds the household's staples (bought every week, with
 amounts) and two switches: staples on or off, and **Pantry items start as "at

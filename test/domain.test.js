@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { createDevice } from '../src/core/events.js';
 import { doubleTicked } from '../src/core/merge.js';
-import { toShoppingUnit, scaleForServings, formatQuantity, formatToBuy, amountToBuy, looksLikeGrams } from '../src/core/units.js';
+import { toShoppingUnit, scaleForServings, formatQuantity, formatToBuy, amountToBuy, looksTooMany } from '../src/core/units.js';
 import { selections, carryOverTransitions, weeksLeft, PLANNED, CARRIED, FLAGGED, COOKED } from '../src/core/carryover.js';
 import { generate, groupForDisplay } from '../src/core/generate.js';
 import { currentShop, nextShopId, permissions, explainRefusal, GENESIS_SHOP } from '../src/core/shop.js';
@@ -357,10 +357,10 @@ describe('what an amount counts', () => {
   });
 
   it('suspects grams entered as a number of things, and never calls them cloves or sheets', () => {
-    expect(looksLikeGrams(line('Kidney beans (tin)', 420))).toBe(true);
+    expect(looksTooMany(line('Kidney beans (tin)', 420))).toBe(true);
     expect(amountToBuy(line('Puff pastry', 500))).toBe('500');
     for (const fine of [line('Eggs (whole)', 24), line('Flour', 420, 'g'), line('Tea bags', 100, 'qty', 'staple')]) {
-      expect(looksLikeGrams(fine)).toBe(false);
+      expect(looksTooMany(fine)).toBe(false);
     }
   });
 });

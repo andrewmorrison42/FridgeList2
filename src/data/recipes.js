@@ -21,6 +21,7 @@ import { importLibrary, applyDraft } from '../core/recipes-format.js';
 export const CONFLICT = Symbol('CONFLICT');
 const RECHECK_MS = 30000;
 const ATTEMPTS = 4;
+const BACKUP = 'backup';
 
 /**
  * @param {object} opts
@@ -54,6 +55,28 @@ export function createRecipeSource({ file, path, cache, fetchSeed, now = () => D
     content = text; source = parsed; etag = tag;
     await cache.set(key, { content: text, etag: tag }).catch(() => {});
     if (changed) notify();
+  }
+
+  /**
+   * Save this text as today's copy, beside the recipe file. An earlier copy is
+   * never written over: a second one the same day is numbered, unless it would
+   * be the same. @returns {Promise<string>} where, relative to the folder
+   */
+  async function keepCopy(text) {
+    const d = new Date(now());
+    const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    const name = path.split('/').pop().replace(/\.json$/i, '');
+    try {
+      for (let n = 1; n <= 50; n++) {
+        const rel = `${BACKUP}/${name} ${day}${n > 1 ? ` (${n})` : ''}.json`;
+        const taken = await file.putBeside(path, rel, text) === CONFLICT;
+        if (await file.readBeside(path, rel) === text) return rel;
+        if (!taken) throw new Error('it did not read back the same');
+      }
+      throw new Error('there are too many from today already');
+    } catch (err) {
+      throw new Error(`a backup copy could not be saved first (${err.message})`);
+    }
   }
 
   const self = {
@@ -98,9 +121,13 @@ export function createRecipeSource({ file, path, cache, fetchSeed, now = () => D
      * contents, or `{ error }` / `{ conflict: true }` to write nothing. It is
      * given the file as it is now — re-read for every attempt — never the copy
      * something opened on, so a change made elsewhere meanwhile survives.
+     *
+     * With `backup`, a copy of the file being replaced is saved first, dated,
+     * in a "backup" folder beside it, and read back to be sure. Without a good
+     * copy nothing is changed. The answer says where it is.
      * @returns {Promise<object>} what `change` returned, less `source`
      */
-    async update(change) {
+    async update(change, { backup = false } = {}) {
       const done = (out) => { const { source: _, ...rest } = out; return rest; };
       if (mode === 'local') {
         const out = change(source);
@@ -117,11 +144,12 @@ export function createRecipeSource({ file, path, cache, fetchSeed, now = () => D
           return out.unchanged ? done(out) : out;
         }
         const text = JSON.stringify(out.source);
+        const copy = backup ? await keepCopy(got.content) : null;
         const wrote = await file.put(path, text, { ifMatch: got.etag });
         if (wrote === CONFLICT) continue;        // changed between our read and write: go round
         await adopt(text, wrote.etag);
         state = 'ok'; error = null; checkedAt = now();
-        return done(out);
+        return copy ? { ...done(out), backup: copy } : done(out);
       }
       return { error: 'The recipe file kept changing while saving. Nothing was overwritten — try again in a moment.' };
     },
@@ -176,12 +204,18 @@ export function createRecipeSource({ file, path, cache, fetchSeed, now = () => D
  *   stat(path)                  → { etag } | null
  *   read(path)                  → { content, etag } | null
  *   put(path, text, { ifMatch?, ifNoneMatch? }) → { etag } | CONFLICT
+ *   putBeside(path, rel, text)  → { etag } | CONFLICT if there is one; `rel` is
+ *                                 from path's folder, and its folder is made
+ *   readBeside(path, rel)       → content | null
  */
 export function createMemoryFiles(initial = {}) {
   const files = new Map(Object.entries(initial).map(([p, c]) => [p, { content: c, etag: 'v0' }]));
   let seq = 0;
+  const beside = (p, rel) => p.replace(/[^/]*$/, rel);
   return {
     files,
+    async putBeside(p, rel, content) { return this.put(beside(p, rel), content, { ifNoneMatch: '*' }); },
+    async readBeside(p, rel) { return files.get(beside(p, rel))?.content ?? null; },
     async stat(p) { const f = files.get(p); return f ? { etag: f.etag } : null; },
     async read(p) { const f = files.get(p); return f ? { content: f.content, etag: f.etag } : null; },
     async put(p, content, { ifMatch, ifNoneMatch } = {}) {

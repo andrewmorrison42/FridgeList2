@@ -110,6 +110,9 @@ stable — do not renumber; deprecate instead.
   be treated as missing data. *(URS §3, §5.1)*
 - **FR-ING-4.** A shopping-list line generated for an ingredient that
   carries a preference note shall display that note. *(URS §6, §9)*
+- **FR-ING-5.** Changing an ingredient from weight or volume to counted
+  shall require a number to buy for each recipe line and staple amount
+  that uses it, before the change is made.
 
 ### 5.2 Recipes
 
@@ -127,6 +130,14 @@ stable — do not renumber; deprecate instead.
   separate historical view. *(URS §9)*
 - **FR-REC-5.** The system shall not provide a bulk multi-recipe delete
   operation. *(URS §8)*
+- **FR-REC-6.** For an ingredient bought by number, a recipe line's
+  quantity shall be the number to buy, and what the cook measures (a
+  spoonful, a weight) shall be kept with the line as text. The two shall
+  never be read as each other, on any route by which a line is made or
+  changed. *(FR-ING-1)*
+- **FR-REC-7.** Before the system changes many recipes at once, it shall
+  save a dated copy of the recipe file and confirm that the copy is
+  good. Without one, it shall change nothing.
 
 ### 5.3 Staples
 

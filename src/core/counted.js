@@ -1,0 +1,175 @@
+// Foods bought by number whose recipes measure them another way. Pure.
+//
+// Three jobs, all on the household's recipe file: correcting the amounts agreed
+// on 27 Dec 2026 (corrections.js), offering any others like them, and asking
+// how many to buy when a food measured until now is changed to a counted one.
+
+import { findIngredient, parseMeasureQty, formatMeasureQty, MEASURE_ML, SHOPPING_UNITS } from './recipes-format.js';
+import { countFor, TOO_MANY } from './units.js';
+import { CORRECTIONS, SWAPS, TO_DECIDE } from './corrections.js';
+
+const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+const isCounted = (source, name) => (findIngredient(source, name)?.shoppingUnit || 'qty') === 'qty' && !!findIngredient(source, name);
+const measureOf = (l) => (l.displayUnit ? `${l.displayQty} ${l.displayUnit}` : null);
+
+/** "1 TBsp" and "finely chopped" → "1 TBsp, finely chopped". */
+export const usedAs = (measure, said) => [measure, said].map((x) => String(x ?? '').trim()).filter(Boolean).join(', ');
+
+/** A line as `to` says: how many to buy, and what the cook uses in its note. */
+function rewrite(line, { name, quantity, unit = 'qty', used }) {
+  const { displayQty, displayUnit, descriptor, section, ...rest } = line;
+  const note = usedAs(used, descriptor);
+  return { ...rest, ingredientName: name ?? line.ingredientName, quantity: String(quantity), unit,
+    ...(section ? { section } : {}), ...(note ? { descriptor: note } : {}) };
+}
+
+/** Does this line still hold the wrong amount, or what the earlier app left of it? */
+function holds(line, was, used) {
+  const qty = parseMeasureQty(line.quantity);
+  const spoon = /(cup|TBsp|tsp)$/.test(used ?? '');
+  if (qty === was && (!spoon || measureOf(line) === used)) return true;
+  // Saving a recipe in the earlier app kept the "1" of "1 TBsp" as the number
+  // to buy, and lost the rest.
+  return spoon && !line.displayUnit && !line.descriptor && qty === parseMeasureQty(used.replace(/ \S+$/, ''));
+}
+
+/**
+ * What correcting this file would do.
+ *
+ *   ready    on the agreed list, and still holding the amount it was listed with
+ *   decide   on the list, for someone who knows the dish to settle
+ *   found    wrong in the same way, but not on the list
+ *   skipped  on the list, but changed since: left alone
+ *   done     how many of the list are right already
+ */
+export function planCorrections(source) {
+  const byId = new Map((source.recipes ?? []).map((r) => [r.id, r]));
+  const seen = new Set();
+  const out = { ready: [], decide: [], found: [], skipped: [], done: 0 };
+  const entry = (r, i, to, more = {}) => {
+    const line = r.ingredients[i];
+    seen.add(line);
+    return { key: `${r.id}|${line.ingredientName}|${i}`, id: r.id, index: i, recipe: r.name, name: line.ingredientName,
+      was: line.quantity, to, ...more };
+  };
+
+  for (const [id, name, was, used, buy] of CORRECTIONS) {
+    const swap = buy === null ? SWAPS[name] : null;
+    const to = swap ? { name: swap } : { quantity: buy, used };
+    const r = byId.get(id);
+    const lines = r?.ingredients ?? [];
+    const i = lines.findIndex((l) => same(l.ingredientName, name) && holds(l, was, used));
+    if (i >= 0) { out.ready.push(entry(r, i, to)); continue; }
+    if (lines.some((l) => (swap ? same(l.ingredientName, swap)
+      : same(l.ingredientName, name) && !l.displayUnit && String(l.descriptor ?? '').startsWith(used)))) { out.done++; continue; }
+    const other = lines.find((l) => same(l.ingredientName, name));
+    if (other) seen.add(other);
+    out.skipped.push({ id, recipe: r?.name ?? id, name,
+      why: !r ? 'the recipe has gone' : other ? `it says ${measureOf(other) ?? other.quantity} now` : 'it is not in the recipe now' });
+  }
+  for (const { recipe, name, was, to, why } of TO_DECIDE) {
+    const r = byId.get(recipe);
+    const i = (r?.ingredients ?? []).findIndex((l) => same(l.ingredientName, name) && holds(l, was, null));
+    if (i >= 0) out.decide.push(entry(r, i, to, { why }));
+  }
+  for (const r of byId.values()) {
+    (r.ingredients ?? []).forEach((l, i) => {
+      if (seen.has(l) || !isCounted(source, l.ingredientName)) return;
+      const qty = parseMeasureQty(l.quantity);
+      if (l.displayUnit && qty > 1) {
+        const ml = parseMeasureQty(l.displayQty) * (MEASURE_ML[l.displayUnit] ?? 0);
+        out.found.push(entry(r, i, { quantity: countFor(l.ingredientName, { ml }), used: measureOf(l) }));
+      } else if (!l.displayUnit && qty >= TOO_MANY) {
+        out.found.push(entry(r, i, { quantity: countFor(l.ingredientName, { g: qty }), used: `${formatMeasureQty(qty)} g` }));
+      }
+    });
+  }
+  return out;
+}
+
+/** What a correction does, in words: "20 → 1, 1 TBsp". */
+export function correctionText({ was, to }) {
+  if (to.name && to.quantity === undefined) return `becomes ${to.name}`;
+  const amount = `${to.quantity}${to.unit && to.unit !== 'qty' ? ` ${to.unit}` : ''}`;
+  return `${was} → ${amount}${to.name ? ` of ${to.name}` : ''}${to.used ? `, ${to.used}` : ''}`;
+}
+
+/**
+ * Correct the file: everything `ready`, and those of the others chosen by key.
+ * Worked out from the file as given, so what somebody changed a moment ago is
+ * judged as it is now.
+ */
+export function applyCorrections(source, chosen = []) {
+  const plan = planCorrections(source);
+  const keys = new Set(chosen);
+  const jobs = [...plan.ready, ...[...plan.decide, ...plan.found].filter((e) => keys.has(e.key))];
+  if (!jobs.length) return { source, unchanged: true, changed: 0, skipped: plan.skipped };
+  const next = structuredClone(source);
+  const recipes = new Map(next.recipes.map((r) => [r.id, r]));
+  for (const { id, index, to } of jobs) {
+    const lines = recipes.get(id).ingredients;
+    if (to.name && !findIngredient(next, to.name)) {
+      const top = Math.max(0, ...next.ingredients.map((i) => Number(i.id)).filter(Number.isFinite));
+      next.ingredients.push({ id: top + 1, name: to.name, shoppingUnit: to.unit, aisle: to.aisle ?? 'Uncategorised', shoppingCategory: to.category ?? 'Other' });
+    }
+    lines[index] = to.quantity === undefined
+      // The same amount of the same thing, under the name it is bought by.
+      ? { ...lines[index], ingredientName: to.name, unit: findIngredient(next, to.name).shoppingUnit }
+      : rewrite(lines[index], to);
+  }
+  return { source: next, changed: jobs.length, skipped: plan.skipped };
+}
+
+// -- changing how a food is bought ----------------------------------------
+
+/**
+ * A food bought by weight or volume, about to be counted: each amount of it in
+ * the file, which would otherwise be read as a number of them (20 mL as 20).
+ * `suggest` is a starting point, not an answer.
+ */
+export function linesToCount(source, name) {
+  const ing = findIngredient(source, name);
+  const unit = ing?.shoppingUnit;
+  if (unit !== 'g' && unit !== 'mL') return [];
+  const count = (used, amount) => ({ used, suggest: countFor(ing.name, unit === 'g' ? { g: amount } : { ml: amount }) });
+  const out = [];
+  for (const r of source.recipes ?? []) {
+    (r.ingredients ?? []).forEach((l, i) => {
+      const qty = parseMeasureQty(l.quantity);
+      if (!same(l.ingredientName, ing.name) || !(qty > 0)) return;
+      out.push({ key: `${r.id}|${i}`, id: r.id, index: i, recipe: r.name, ...count(measureOf(l) ?? `${formatMeasureQty(qty)} ${unit}`, qty) });
+    });
+  }
+  out.sort((a, b) => a.recipe.localeCompare(b.recipe));
+  const map = source.settings?.stapleQty ?? {};
+  const staple = Object.keys(map).find((k) => same(k, ing.name));
+  const qty = staple && parseMeasureQty(String(map[staple]).replace(/[a-z\s]+$/i, ''));
+  if (qty > 0 && (source.settings.staples ?? []).some((s) => same(s, ing.name))) {
+    out.push({ key: 'staple', recipe: null, stapleKey: staple, ...count(`${map[staple]}${/[a-z]/i.test(map[staple]) ? '' : ` ${unit}`}`, qty) });
+  }
+  return out;
+}
+
+/** Count this food from now on, with the number to buy for each line, by key. */
+export function setCounted(source, name, counts) {
+  const lines = linesToCount(source, name);
+  const ing = findIngredient(source, name);
+  if (!ing) return { error: `"${name}" is not in the ingredient list any more.` };
+  const numbers = new Map();
+  for (const l of lines) {
+    const where = l.recipe ?? 'every list';
+    if (!(l.key in counts)) return { error: `${where} uses ${ing.name} too, since a moment ago. Choose "${SHOPPING_UNITS.find((u) => u.value === 'qty').label}" again to include it.` };
+    const n = parseMeasureQty(counts[l.key]);
+    if (!(n > 0)) return { error: `How many for ${where}? It needs a number, 1 or more.` };
+    numbers.set(l, String(counts[l.key]).trim());
+  }
+  const next = structuredClone(source);
+  findIngredient(next, name).shoppingUnit = 'qty';
+  const recipes = new Map(next.recipes.map((r) => [r.id, r]));
+  for (const [l, n] of numbers) {
+    if (l.recipe === null) { next.settings.stapleQty[l.stapleKey] = parseMeasureQty(n); continue; }
+    const at = recipes.get(l.id).ingredients;
+    at[l.index] = rewrite(at[l.index], { quantity: n, used: l.used });
+  }
+  return { source: next, changed: lines.length };
+}

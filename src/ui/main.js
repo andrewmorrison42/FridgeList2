@@ -12,6 +12,7 @@ import { connectView, newPhoneCard, codeIn } from './connect.js';
 import {
   recipeToDraft, blankRow, rebaseDraft, moveItem, deleteRecipe, setFeature, setStaple, removeStaple, setIngredient,
 } from '../core/recipes-format.js';
+import { applyCorrections, linesToCount, setCounted } from '../core/counted.js';
 import { parseImportPaste, draftFromImport, GRAB_RECIPE_BOOKMARKLET } from '../core/web-import.js';
 import { recipeToText, recipeToHtml } from '../core/recipe-text.js';
 
@@ -360,7 +361,39 @@ export async function mount(root, { storage } = {}) {
         if (await settingsChange((src) => setStaple(src, add.name, add.qty))) app.ui.stapleAdd = { name: '', qty: '' };
         break;
       }
-      case 'ingredientSet': await settingsChange((src) => setIngredient(src, args[0], args[1])); break;
+      case 'ingredientSet': {
+        const [name, fields] = args;
+        const lines = fields.shoppingUnit === 'qty' ? linesToCount(app.recipes.raw, name) : [];
+        if (lines.length) {
+          // Its amounts are millilitres or grams: ask for numbers first.
+          app.ui.counting = { name, lines, counts: Object.fromEntries(lines.map((l) => [l.key, String(l.suggest)])), error: null, busy: false };
+          break;
+        }
+        if (app.ui.counting?.name === name && fields.shoppingUnit) app.ui.counting = null;
+        await settingsChange((src) => setIngredient(src, name, fields));
+        break;
+      }
+      case 'countingCancel': app.ui.counting = null; break;
+      case 'countingSave': {
+        const c = app.ui.counting;
+        c.busy = true; c.error = null; render();
+        const out = await app.changeRecipes((src) => setCounted(src, c.name, c.counts));
+        c.busy = false;
+        if (out.error) c.error = out.error; else app.ui.counting = null;
+        break;
+      }
+      // The amounts that ask for far too many, after a dated copy (Setup).
+      case 'correct': {
+        const fix = app.ui.fix;
+        if (fix.busy || app.shop.phase === 'open') break;
+        fix.busy = true; fix.error = null; fix.out = null; render();
+        const out = await app.changeRecipes((src) => applyCorrections(src, [...fix.chosen]), { backup: true });
+        fix.busy = false;
+        if (out.error) { fix.error = out.error; break; }
+        fix.chosen.clear();
+        if (out.changed > 0) fix.out = { ...out, where: `${app.recipes.path.split('/').slice(0, -1).filter(Boolean).join('/')}/${out.backup}` };
+        break;
+      }
       case 'draftReopen': app.ui.draft = recipeToDraft(app.recipes.raw, app.ui.draft.id); break;
       case 'draftOverride':
         app.ui.draft = rebaseDraft(app.ui.draft, app.recipes.raw);

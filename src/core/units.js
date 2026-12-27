@@ -70,21 +70,49 @@ export function formatToBuy(quantity, unit) {
 
 // Counted things whose name does not say what is counted. "Garlic 31" is no
 // help in a shop; the others ("Bok choi (bunch)", "Eggs (whole)") say already.
-const COUNTED = { garlic: 'clove', thyme: 'sprig', rosemary: 'sprig', celery: 'stick', 'puff pastry': 'sheet', 'filo pastry': 'sheet' };
+const COUNTED = { garlic: 'clove', celery: 'stick', 'puff pastry': 'sheet', 'filo pastry': 'sheet' };
+// Recipes count these in sprigs and the shop sells them in bunches: about this
+// many sprigs to a bunch.
+const SPRIGS = { thyme: 20, rosemary: 20 };
 // More than this of one thing for one meal is a weight someone entered as a number.
-const TOO_MANY = 60;
+export const TOO_MANY = 60;
 
 /** A shopping-list line's amount, saying what it counts where the name does not. */
-export function amountToBuy({ name, qty, unit }) {
+export function amountToBuy({ name, qty, unit, sources = [] }) {
+  const key = name?.toLowerCase();
+  if (unit === 'qty' && SPRIGS[key]) {
+    // On the Wait list, or a staple, it is bunches already.
+    const asked = sources.filter((s) => s.kind === 'waitlist' || s.kind === 'staple').reduce((sum, s) => sum + s.qty, 0);
+    const n = Math.max(1, Math.ceil(asked), Math.ceil((qty - asked) / SPRIGS[key] - 0.01));
+    return `${n} bunch${n === 1 ? '' : 'es'}`;
+  }
   const n = formatToBuy(qty, unit);
-  const word = unit === 'qty' && qty < TOO_MANY && COUNTED[name?.toLowerCase()];
+  const word = unit === 'qty' && qty < TOO_MANY && COUNTED[key];
   return word ? `${n} ${word}${n === '1' ? '' : 's'}` : n;
 }
 
 /**
- * Is this line's number really grams? "Kidney beans (tin) 420" is not 420 tins.
- * The recipe has no unit there, so this can only be suspected, and is said
- * rather than quietly corrected (§10).
+ * Can this line's number not be right? "Kidney beans (tin) 420" is 420 grams,
+ * and "Garlic 20" for a tablespoon of it is millilitres. The first can only be
+ * suspected, so it is said rather than quietly corrected (§10).
  */
-export const looksLikeGrams = (line) => line.unit === 'qty'
-  && line.sources.some((s) => (s.kind === 'recipe' || s.kind === 'carried') && s.qty >= TOO_MANY);
+export const looksTooMany = (line) => line.unit === 'qty'
+  && line.sources.some((s) => (s.kind === 'recipe' || s.kind === 'carried') && (s.misread || s.qty >= TOO_MANY));
+
+// About what one of these gives a cook, in millilitres chopped, mashed or
+// squeezed, and what one weighs. For suggesting how many to buy; anything not
+// here is taken to be one. A lemon is 44 mL of juice, a clove a teaspoon.
+const ONE = {
+  'lemon (fresh)': { ml: 44 }, garlic: { ml: 5 }, banana: { ml: 100 }, carrot: { ml: 170, g: 130 },
+  zucchini: { ml: 250, g: 175 }, passionfruit: { ml: 20 }, onion: { g: 170 }, beetroot: { g: 175 }, leek: { g: 250 },
+  'salmon steak': { g: 130 }, mango: { g: 270 }, 'puff pastry': { g: 170 }, 'malt biscuits (pack)': { g: 250 },
+};
+const TIN_G = 400;
+
+/** How many to buy for this much of a counted food, `{ ml }` or `{ g }`. Always at least one. */
+export function countFor(name, { ml, g }) {
+  const key = String(name ?? '').trim().toLowerCase();
+  if (ml !== undefined) return Math.max(1, ONE[key]?.ml ? Math.ceil(ml / ONE[key].ml - 0.05) : 1);
+  const one = ONE[key]?.g ?? (/\((can|tin|tinned)\)|^condensed milk$/.test(key) ? TIN_G : null);
+  return Math.max(1, one ? Math.round(g / one) : 1);
+}

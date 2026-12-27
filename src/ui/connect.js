@@ -9,6 +9,7 @@ import { h } from './dom.js';
 import { pageSign, sectionChip } from './sign.js';
 import { look } from './look.js';
 import { recipesPath } from './app.js';
+import { planCorrections, correctionText } from '../core/counted.js';
 import { staplesOf, featureOn, needsAttention, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
 
 export function connectView(app, { onAction }) {
@@ -86,6 +87,7 @@ export function connectView(app, { onAction }) {
 
     h('h2', {}, 'Recipes'),
     recipesSection(app, { onAction }),
+    correctionsSection(app, { onAction }),
 
     app.recipes.raw && [
       h('h2', {}, 'Shopping list'),
@@ -155,6 +157,61 @@ function recipesSection(app, { onAction }) {
       'Fridge List app uses, so both share one recipe book. Leave empty for recipes-data.json in the folder above.'),
     rs.mode === 'file' && h('div', { class: 'actions' },
       h('button', { onClick: () => onAction('recipesCheck') }, 'Check for changes now')),
+  );
+}
+
+let planned = { from: null, plan: null };
+const planOf = (raw) => (planned.from === raw ? planned : (planned = { from: raw, plan: planCorrections(raw) })).plan;
+
+/**
+ * Amounts in the recipe file that ask for far too many, and the button that
+ * corrects them. Only for a file in OneDrive, because a dated copy is saved
+ * beside it first. Gone once there is nothing left to correct or decide.
+ */
+function correctionsSection(app, { onAction }) {
+  if (!app.recipes.raw || app.recipes.mode !== 'file') return null;
+  const { ready, decide, found } = planOf(app.recipes.raw);
+  const fix = app.ui.fix ?? (app.ui.fix = { chosen: new Set(), out: null, error: null, busy: false });
+  const asked = [...decide, ...found];
+  if (!ready.length && !asked.length && !fix.out) return null;
+  const shopping = app.shop.phase === 'open';
+  const total = () => ready.length + asked.filter((e) => fix.chosen.has(e.key)).length;
+  const label = () => (fix.busy ? 'Saving…' : total() === 0 ? 'Tick any that are right' : `Save a copy, then correct ${total()}`);
+  const button = h('button', { class: 'primary', disabled: fix.busy || shopping || total() === 0, onClick: () => onAction('correct') }, label());
+  const choice = (e) => h('li', {}, h('label', { class: 'check' },
+    h('input', { type: 'checkbox', checked: fix.chosen.has(e.key), disabled: fix.busy, onChange: (ev) => {
+      if (ev.target.checked) fix.chosen.add(e.key); else fix.chosen.delete(e.key);
+      button.textContent = label(); button.disabled = shopping || total() === 0;
+    } }),
+    h('span', {}, `${e.recipe}: ${e.name} ${correctionText(e)}`, h('small', {}, e.why ?? 'Not on the agreed list, but wrong in the same way.'))));
+
+  return h('div', { class: 'corrections' },
+    fix.out && h('p', { class: 'ok', role: 'status' },
+      `${fix.out.changed} ${fix.out.changed === 1 ? 'amount' : 'amounts'} corrected. The recipe file as it was is saved in ${fix.out.where}.`),
+    fix.out?.skipped.length > 0 && h('div', {},
+      h('p', { class: 'hint' }, `${fix.out.skipped.length} left alone, because they have changed since the list was made:`),
+      h('ul', {}, fix.out.skipped.map((s) => h('li', {}, `${s.recipe}: ${s.name}, ${s.why}`)))),
+    fix.error && h('p', { class: 'warn-text', role: 'alert' }, fix.error),
+    ready.length > 0 && [
+      h('p', { class: 'warn-text' }, `${ready.length} amounts in the recipes ask for far too many, such as 20 lemons where the recipe uses 1 TBsp.`),
+      h('details', {},
+        h('summary', {}, `See all ${ready.length}`),
+        h('ul', {}, ready.map((e) => h('li', {}, `${e.recipe}: ${e.name} ${correctionText(e)}`)))),
+    ],
+    asked.length > 0 && [
+      h('p', {}, h('strong', {}, `${asked.length} for you to decide.`), ' Tick any that are right. The rest stay as they are.'),
+      h('ul', { class: 'decide' }, asked.map(choice)),
+    ],
+    (ready.length > 0 || asked.length > 0) && [
+      h('p', { class: 'hint' }, shopping
+        ? 'Someone is shopping. This can wait until the shop is finished, so the list does not change under them.'
+        : 'This first saves a dated copy of the recipe file in a “backup” folder beside it. If that cannot be done, nothing is changed.'),
+      // It writes the whole file from the copy it has open, retrying past the
+      // check that would stop it: these would come straight back.
+      !shopping && h('p', { class: 'hint' }, 'Close the earlier Fridge List app on every phone first, and open it again afterwards. '
+        + 'One left open can write its old copy of the recipes back over these.'),
+      h('div', { class: 'actions' }, button),
+    ],
   );
 }
 
@@ -245,7 +302,7 @@ function ingredientsSection(app, { onAction }) {
     const capped = shown.slice(0, 60);
     return h('div', {},
       shown.length === 0 && h('p', { class: 'empty' }, f.onlyAttention ? 'Nothing needs attention.' : 'No ingredients match.'),
-      h('ul', { class: 'ingredients' }, capped.map((ing) => ingredientRow(raw, ing, (...a) => { f.touched.add(ing.name); return onAction(...a); }))),
+      h('ul', { class: 'ingredients' }, capped.map((ing) => ingredientRow(raw, ing, app.ui.counting?.name === ing.name ? app.ui.counting : null, (...a) => { f.touched.add(ing.name); return onAction(...a); }))),
       capped.length < shown.length && h('p', { class: 'hint' }, `Showing ${capped.length} of ${shown.length}. Search to find the rest.`),
     );
   };
@@ -268,7 +325,7 @@ function ingredientsSection(app, { onAction }) {
   );
 }
 
-function ingredientRow(raw, ing, onAction) {
+function ingredientRow(raw, ing, counting, onAction) {
   const missing = needsAttention(ing);
   const cat = ing.shoppingCategory && ing.shoppingCategory !== 'Other' ? ing.shoppingCategory : '';
   const aisle = ing.aisle && ing.aisle !== 'Uncategorised' ? ing.aisle : '';
@@ -289,9 +346,32 @@ function ingredientRow(raw, ing, onAction) {
         [...aisles, ...(aisle && !aisles.includes(aisle) ? [aisle] : [])].map((a) => h('option', { value: a, selected: a === aisle }, a))),
       h('select', { 'aria-label': `How ${ing.name} is bought`, onChange: set('shoppingUnit') },
         h('option', { value: '' }, 'Bought by'),
-        SHOPPING_UNITS.map((u) => h('option', { value: u.value, selected: u.value === ing.shoppingUnit }, u.label))),
+        SHOPPING_UNITS.map((u) => h('option', { value: u.value, selected: u.value === (counting ? 'qty' : ing.shoppingUnit) }, u.label))),
     ),
+    counting && countingBlock(ing, counting, onAction),
   );
+}
+
+/**
+ * A measured food about to be counted: how many for each recipe that uses it.
+ * Until that is answered nothing has changed, because "20 mL" left as it is
+ * would be read as 20 of them.
+ */
+function countingBlock(ing, counting, onAction) {
+  return h('div', { class: 'new-ing counting' },
+    h('p', { class: 'hint' }, `How many to buy, each time ${ing.name} is used? The measure stays with the recipe as a note.`),
+    h('ul', {}, counting.lines.map((l) => {
+      const where = l.recipe ?? 'Every list (it is a staple)';
+      return h('li', {},
+        h('label', {},
+          h('span', { class: 'grow' }, where, h('small', {}, l.used)),
+          h('input', { type: 'text', class: 'staple-qty', inputmode: 'decimal', value: counting.counts[l.key],
+            'aria-label': `How many ${ing.name} for ${where}`, onInput: (e) => { counting.counts[l.key] = e.target.value; } })));
+    })),
+    counting.error && h('p', { class: 'warn-text', role: 'alert' }, counting.error),
+    h('div', { class: 'actions' },
+      h('button', { class: 'primary', disabled: counting.busy, onClick: () => onAction('countingSave') }, counting.busy ? 'Saving…' : 'Count it from now on'),
+      h('button', { disabled: counting.busy, onClick: () => onAction('countingCancel') }, 'Leave it as it was')));
 }
 
 /**

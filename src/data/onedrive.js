@@ -236,6 +236,22 @@ const under = (ref, rel) => {
 /** The same, followed by a sub-resource such as /content or /children. */
 const underWith = (ref, rel, what) => (enc(rel) ? `${under(ref, rel)}:${what}` : `${under(ref, rel)}${what}`);
 
+/** Make the folders a path needs. Uploads do not reliably create them. */
+async function ensureDirs(drive, ref, dir) {
+  const segs = dir.split('/').filter(Boolean);
+  for (let i = 0; i < segs.length; i++) {
+    const here = segs.slice(0, i + 1).join('/');
+    const res = await drive.call(under(ref, here));
+    if (res.ok) continue;
+    if (res.status !== 404) throw await drive.fail('read', res);
+    const made = await drive.call(underWith(ref, segs.slice(0, i).join('/'), '/children'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: segs[i], folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
+    });
+    if (!made.ok && made.status !== 409) throw await drive.fail('create folder', made);
+  }
+}
+
 /**
  * The per-device logs, in the household folder: the five functions of
  * storage.js. Paths are relative to the folder, e.g. "state/log/d1.jsonl".
@@ -249,22 +265,6 @@ export function createOneDriveStorage({ drive, root = '/FridgeList' }) {
     const ref = await drive.folder(root);
     if (!ref) throw new FolderNotFound(root);
     return ref;
-  }
-
-  /** Make the folders a path needs. Uploads do not reliably create them. */
-  async function ensureDirs(ref, dir) {
-    const segs = dir.split('/').filter(Boolean);
-    for (let i = 0; i < segs.length; i++) {
-      const here = segs.slice(0, i + 1).join('/');
-      const res = await drive.call(under(ref, here));
-      if (res.ok) continue;
-      if (res.status !== 404) throw await drive.fail('read', res);
-      const made = await drive.call(underWith(ref, segs.slice(0, i).join('/'), '/children'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: segs[i], folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
-      });
-      if (!made.ok && made.status !== 409) throw await drive.fail('create folder', made);
-    }
   }
 
   /** Where an item sits, relative to the folder, from the ids delta gives. */
@@ -326,7 +326,7 @@ export function createOneDriveStorage({ drive, root = '/FridgeList' }) {
       });
       let res = await put();
       if (res.status === 404) {                         // a folder on the way is missing
-        await ensureDirs(ref, path.split('/').slice(0, -1).join('/'));
+        await ensureDirs(drive, ref, path.split('/').slice(0, -1).join('/'));
         res = await put();
       }
       if (!res.ok) throw await drive.fail('save', res);
@@ -433,6 +433,32 @@ export function createOneDriveFiles({ drive }) {
       if (res.status === 412 || res.status === 409) return CONFLICT;
       if (!res.ok) throw await drive.fail('save', res);
       return { etag: (await res.json()).eTag };
+    },
+
+    // Beside the file: reached from its folder's own id, so a copy lands in
+    // the folder the file is really in, shared or chosen by hand, and never in
+    // another of the same name.
+    async putBeside(path, rel, content) {
+      const { ref } = await locate(path);
+      const put = () => drive.call(`${underWith(ref, rel, '/content')}?@microsoft.graph.conflictBehavior=fail`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-None-Match': '*' }, body: content,
+      }, { slow: true });
+      let res = await put();
+      if (res.status === 404) {
+        await ensureDirs(drive, ref, rel.split('/').slice(0, -1).join('/'));
+        res = await put();
+      }
+      if (res.status === 412 || res.status === 409) return CONFLICT;
+      if (!res.ok) throw await drive.fail('save', res);
+      return { etag: (await res.json()).eTag };
+    },
+
+    async readBeside(path, rel) {
+      const { ref } = await locate(path);
+      const res = await drive.call(under(ref, rel));
+      if (res.status === 404) return null;
+      if (!res.ok) throw await drive.fail('read', res);
+      return drive.download(await res.json(), { slow: true });
     },
   };
 }

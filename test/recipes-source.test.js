@@ -129,3 +129,68 @@ describe('recipe file', () => {
     expect(src.library.recipes.get('mushroom-risotto').notes).toBe('ours');
   });
 });
+
+describe('a copy kept before a big change', () => {
+  const DAY = new Date(2026, 11, 27, 16, 47).getTime();
+  const COPY = '/FridgeList/backup/recipes-data 2026-12-27.json';
+  const rename = (src) => { const next = structuredClone(src); next.recipes[0].name = 'Renamed'; return { source: next, changed: 1 }; };
+  async function book(wrap = (f) => f) {
+    const file = createMemoryFiles({ [PATH]: seedText });
+    const src = createRecipeSource({ file: wrap(file), path: PATH, cache: memCache(), fetchSeed: async () => seedText, now: () => DAY });
+    await src.init();
+    await src.refresh({ force: true });
+    return { file, src };
+  }
+
+  it('is saved beside the recipe file, dated, exactly as the file was', async () => {
+    const { file, src } = await book();
+    const out = await src.update(rename, { backup: true });
+    expect(out).toMatchObject({ changed: 1, backup: 'backup/recipes-data 2026-12-27.json' });
+    expect(file.files.get(COPY).content).toBe(seedText);
+    expect(recipe(file.files.get(PATH).content, JSON.parse(seedText).recipes[0].id).name).toBe('Renamed');
+  });
+
+  it('never replaces an earlier copy from the same day; an identical one is enough', async () => {
+    const { file, src } = await book();
+    file.overwrite(COPY, 'an earlier copy');
+    expect((await src.update(rename, { backup: true })).backup).toBe('backup/recipes-data 2026-12-27 (2).json');
+    expect(file.files.get(COPY).content).toBe('an earlier copy');
+    const again = await book();
+    again.file.overwrite(COPY, seedText);
+    expect((await again.src.update(rename, { backup: true })).backup).toBe('backup/recipes-data 2026-12-27.json');
+    expect([...again.file.files.keys()]).toHaveLength(2);
+  });
+
+  it('comes first: if it cannot be saved, or does not read back the same, nothing is changed', async () => {
+    const broken = [
+      { putBeside: async () => { throw new Error('no signal'); } },
+      { readBeside: async () => 'half of it' },
+      { readBeside: async () => null },
+    ];
+    for (const fault of broken) {
+      const { file, src } = await book((f) => ({ ...f, ...fault }));
+      await expect(src.update(rename, { backup: true })).rejects.toThrow(/copy/);
+      expect(file.files.get(PATH).content).toBe(seedText);
+    }
+  });
+
+  it('is of the file actually replaced, when someone saves in between', async () => {
+    const { file, src } = await book((f) => {
+      let first = true;
+      return { ...f, put: async (...a) => {
+        if (first) { first = false; otherAppEdits(f, 'fish-laksa', 'extra lime'); return CONFLICT; }
+        return f.put(...a);
+      } };
+    });
+    const out = await src.update(rename, { backup: true });
+    const copy = file.files.get(`/FridgeList/${out.backup}`).content;
+    expect(recipe(copy, 'fish-laksa').notes).toBe('extra lime');
+    expect(recipe(file.files.get(PATH).content, 'fish-laksa').notes).toBe('extra lime');
+  });
+
+  it('is not made when there is nothing to change', async () => {
+    const { file, src } = await book();
+    await src.update((s) => ({ source: s, unchanged: true }), { backup: true });
+    expect([...file.files.keys()]).toEqual([PATH]);
+  });
+});

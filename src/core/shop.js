@@ -24,16 +24,23 @@ export function nextShopId(shopId) {
  * Phase is derived, never stored: a locked shop is one with a `shop.locked`
  * register resolved true, a closed shop likewise. Both are true-wins registers
  * (§5.4), so concurrent locks or closes converge rather than conflict.
+ *
+ * A shop with something ticked in it is open, whatever else is said. Going back
+ * to planning is only offered while nothing is ticked (FR-SHOP-5), but a phone
+ * with no signal may have ticked something nobody else has seen yet. Its tick
+ * wins: when it arrives, the shop is on again for everyone, rather than a tick
+ * being left behind in a shop that is supposed not to have started.
  */
 export function shopPhases(events) {
   const state = merge(events);
   const phases = new Map();
   for (const [key, reg] of state) {
-    const m = /^shop:([^:]+):(locked|closed)$/.exec(key);
-    if (!m || reg.value !== true) continue;
+    if (reg.value !== true) continue;
+    const m = /^shop:([^:]+):(locked|closed)$/.exec(key) ?? /^line:([^:]+):.*:(done)$/.exec(key);
+    if (!m) continue;
     const [, id, what] = m;
     const current = phases.get(id);
-    // closed outranks locked: a shop that has been closed is closed.
+    // closed outranks the others: a shop that has been closed is closed.
     if (what === 'closed' || current !== 'closed') {
       phases.set(id, what === 'closed' ? 'closed' : 'open');
     }
@@ -60,6 +67,10 @@ export function currentShop(events) {
   throw new Error('shop chain did not terminate');
 }
 
+/** Is anything ticked in this shop? */
+export const anyTicked = (events, shopId) => [...merge(events)].some(([key, reg]) =>
+  reg.value === true && key.startsWith(`line:${shopId}:`) && key.endsWith(':done'));
+
 /**
  * Everything the app needs to know about what may be done right now.
  * The `open` column of §5.9's table, expressed once so no view re-derives it.
@@ -79,6 +90,7 @@ export function permissions(events) {
     canTick: phase === 'open',            // FR-LIST-5
     canLock: draft,
     canClose: phase === 'open',           // FR-SHOP-4
+    canGoBack: phase === 'open' && !anyTicked(events, id),      // FR-SHOP-5
   };
 }
 
@@ -103,7 +115,7 @@ export function explainRefusal(events, action) {
   if (phase === 'draft' && action === 'canTick') {
     return {
       reason: 'Shopping has not started yet.',
-      remedy: 'Once everyone has chosen, tap Menu is settled and start ticking.',
+      remedy: 'Once everyone has chosen, tap Start shopping and start ticking.',
       remedyAction: 'lockShop',
       shopId: id,
     };

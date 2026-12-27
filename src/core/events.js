@@ -10,7 +10,8 @@ export const PHASES = ['draft', 'open', 'closed'];
 
 // The `open` column of §5.9's table contains no destructive operation at all.
 // That is the point of it: a removal racing a tick cannot happen, because
-// removals do not exist in the only window where ticks do.
+// removals do not exist in the only window where ticks do. (Going back to
+// planning reopens that window; core/shop.js says why no tick is lost by it.)
 const PERMITTED = {
   'menu.selection':  ['draft'],           // add AND remove — locked by FR-SHOP-3
   'menu.cooked':     ['draft', 'open'],   // not a menu change (FR-MENU-2)
@@ -25,7 +26,7 @@ const PERMITTED = {
   // whoever is cooking cannot alter a list someone is shopping from.
   'recipe.upsert':     ['draft', 'open', 'closed'],
   'ingredient.upsert': ['draft', 'open', 'closed'],
-  'shop.locked':     ['draft'],
+  'shop.locked':     ['draft', 'open'],   // start the shop; while open, only undo that — see below
   'shop.closed':     ['open'],
 };
 
@@ -42,6 +43,8 @@ export function isPermitted(type, phase, payload = {}) {
   if (type === 'waitlist.item' && phase === 'open' && payload.present === false) {
     return false;
   }
+  // Back to planning (FR-SHOP-5). Whether anything is ticked is for the caller.
+  if (type === 'shop.locked' && phase === 'open') return payload.locked === false;
   return true;
 }
 

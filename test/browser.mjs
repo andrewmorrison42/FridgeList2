@@ -92,7 +92,7 @@ const week = {
     await p.sees('birthday candles');
   },
   'while shopping, the Wait List says when an item can be removed, rather than offering to': async () => {
-    await p.button('Menu is settled').tap();
+    await p.button('Start shopping').tap();
     await p.shopping();
     await p.tab('Wait list');
     const top = (locator) => locator.first().evaluate((el) => el.getBoundingClientRect().top);
@@ -101,6 +101,17 @@ const week = {
     assert.ok(await top(note) < await top(p.page.locator('.waitlist li')), 'said before the items, not after');
     assert.equal(await p.button('Remove birthday candles').count(), 0);
     await p.tab('List');
+  },
+  'a shop started too soon can go back to planning, until something is ticked': async () => {
+    await p.page.locator('.phase', { hasText: 'Shopping, ' }).waitFor();
+    await p.button('Back to planning').tap();
+    await p.planning();
+    await p.button('Start shopping').tap();
+    await p.shopping();
+    await p.tick('birthday candles');
+    await p.button('Back to planning').waitFor({ state: 'detached' });
+    await p.tick('birthday candles');
+    await p.button('Back to planning').waitFor();
   },
   'the menu can still be read in the shop': async () => {
     await p.tab('Plan');
@@ -139,13 +150,43 @@ const week = {
     await p.tab('Plan');
     await p.button('Cooked').tap();
     await p.page.locator('.meal.cooked').waitFor();
-    await p.button('Menu is settled').tap();
+    await p.button('Start shopping').tap();
     await p.shopping();
     await p.button('Finish shopping').tap();
     await p.button('Finish anyway').tap();
     await p.planning();
     await p.tab('Plan');
     assert.equal(await p.page.locator('.meal').count(), 0);
+  },
+  'a meal left over: what was not bought is on the list, what was is asked about at home, and named at the end': async () => {
+    await p.planMeal();
+    await p.button('Start shopping').tap();
+    await p.shopping();
+    // Everything but the leek.
+    await p.page.evaluate(() => app.outstanding().filter((l) => l.name !== 'Leek').forEach((l) => app.setDone(l.ingredientId, true)));
+    await p.button('Finish shopping').tap();
+    await p.button('Finish anyway').tap();
+    await p.planning();
+    await p.tab('List');
+    await p.page.locator('.dept li', { hasText: 'Leek' }).waitFor();
+    const check = p.page.locator('.carry');
+    const mushrooms = check.locator('li', { hasText: 'Mushrooms' });
+    await mushrooms.waitFor();                                           // open, while planning
+    assert.equal(await p.page.locator('.dept li', { hasText: 'Mushrooms' }).count(), 0);
+    await p.button('Start shopping').tap();
+    await p.shopping();
+    await check.waitFor();
+    assert.equal(await mushrooms.isVisible(), false);                    // one line, in the shop
+    await p.page.evaluate(() => app.outstanding().forEach((l) => app.setDone(l.ingredientId, true)));
+    await p.page.locator('.phase', { hasText: 'to check' }).waitFor();
+    await p.button('Finish shopping').tap();
+    await p.sees('still at home');
+    await p.page.locator('.unchecked li', { hasText: 'Mushrooms' }).waitFor();
+    await p.button('Finish anyway').tap();
+    await p.planning();
+    await p.tab('Plan');
+    await p.button(`Remove ${MEAL}`).tap();
+    await p.page.locator('.meal').waitFor({ state: 'detached' });
   },
   'is light on a phone set to dark, until the switch in Setup says otherwise': async () => {
     const paper = () => p.page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -241,9 +282,13 @@ const sharing = {
     await dad.waitFor('birthday candles');
     for (const item of ['bin bags', 'light bulbs', 'string', 'matches']) await dad.waitFor(item);
     await dad.tab('List');
-    await dad.button('Menu is settled').tap();
+    await dad.button('Start shopping').tap();
     await mum.page.goto(HOME);
     await mum.shopping(SOON);
+    // It opened while planning, and the shop arrived after: still at the top,
+    // where it asks who is shopping.
+    await mum.page.getByPlaceholder('Your name').waitFor();
+    assert.equal(await mum.page.evaluate(() => scrollY), 0);
     await dad.tick('birthday candles');
     await mum.ticked('birthday candles');
   },

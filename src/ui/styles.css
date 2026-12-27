@@ -143,8 +143,9 @@ p.warn-text, div.warn-text {
   padding: max(8px, env(safe-area-inset-top)) 16px 6px;
 }
 .status-row { display: flex; align-items: center; gap: 10px; min-height: 46px; max-width: 736px; margin: 0 auto; }
-.phase { flex: none; font-size: 28px; line-height: 32px; font-weight: 800; padding-top: var(--settle); }
-.sync { flex: 1 1 auto; font-size: 15px; line-height: 19px; color: var(--quiet); padding-top: 8px; }
+.now { flex: 1 1 auto; min-width: 0; }
+.phase { display: block; font-size: 25px; line-height: 28px; font-weight: 800; padding-top: .1em; }
+.sync { display: block; font-size: 15px; line-height: 18px; color: var(--quiet); }
 .icon { flex: none; width: 48px; min-height: 48px; padding: 0; border: 0; display: grid; place-items: center; }
 .icon svg { display: block; }
 .status .icon, .meal .icon, .waitlist .icon { margin-right: -11px; }
@@ -228,10 +229,12 @@ li.done .qty, li.done .for { color: var(--got); }
 .shopper form { display: flex; gap: 10px; margin: 10px 0 0; }
 .shopper input { flex: 1 1 8em; min-width: 0; }
 
-/* Two things to say about a line: both under it, side by side. */
-.decide { display: block; padding: 10px 0 12px; }
-.decide .actions { margin: 6px 0 0; }
-.decide .head { display: flex; align-items: center; gap: 12px; }
+/* Left over, and to be checked: the caution sign, which opens. */
+.carry { margin: 0 0 16px; }
+.carry > summary { padding-inline: 14px; border: 0; border-radius: var(--corner); background: var(--caution); color: var(--on-caution); }
+.carry li { gap: 8px; }
+.carry li > button { padding-inline: 11px; }
+.for b { color: var(--ink); font-weight: 800; }
 
 details > summary {
   min-height: 56px; display: flex; align-items: center; gap: 10px; padding-top: .2em;

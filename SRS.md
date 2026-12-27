@@ -2,6 +2,14 @@
 
 **Status:** Draft v0.4. Derived from [`URS.md`](URS.md) (v0.1, 2026-09-13).
 
+**Changes in v0.6 (2026-12-27):** both on the stakeholder's decision, after a
+design review of the app.
+- **FR-MENU-7** amended: an ingredient of a left-over meal that nobody bought
+  goes straight on the new list. Only what was bought, or was in the house, is
+  asked about. It is asked while planning, and named when finishing.
+- **FR-SHOP-5** added: a shop started too soon can go back to planning while
+  nothing in it is ticked.
+
 **Changes in v0.5 (2026-12-27):** no rule changes. FR-WAIT-2 now says outright
 that a Wait List item cannot be removed during a shop, which until now had to be
 read from FR-SHOP-3. App version 0.8.2 allowed it for a few hours; 0.8.3 put the
@@ -192,6 +200,17 @@ A menu selection's status shall be one of: **Planned**, **Cooked**,
      via that other source and shall not additionally appear in the
      carried-over section — it is being bought regardless, so there is
      nothing to check.
+  4. An ingredient that was on an earlier shop's list for the **Carried
+     over** entry, and was not **done** when that shop finished, was not
+     bought. It shall go straight on the main list, its quantity added to
+     any other need for it, and shall not be asked about. *(v0.6)*
+  5. An ingredient the household usually has in (a Pantry item, when that
+     option is on) shall be shown with the others at home, not in this
+     section, unless it was said to be needed and falls under 4. *(v0.6)*
+  6. The section shall be shown while planning, when the cupboard is
+     there to look in. Whatever nobody has answered by the end of the shop
+     shall be named in the completion step (FR-SHOP-4, FR-SYNC-4.3).
+     *(v0.6)*
   *(URS §4.5. Supersedes the earlier draft of this requirement, which
   specified a per-ingredient yes/no prompt; the stakeholder's revision
   is a visible reminder list rather than a gate, on the grounds that the
@@ -294,6 +313,16 @@ A menu selection's status shall be one of: **Planned**, **Cooked**,
   because FR-SHOP-3 introduced the possibility of being locked out of
   planning by a shop nobody remembered to finish; the failure is
   acceptable only while its remedy is immediately to hand.)*
+
+- **FR-SHOP-5 (Back to planning).** While no line in an open shop is
+  **done**, a user may return it to planning, which unlocks the menu and the
+  list for everyone. Once any line is **done** the system shall not offer it.
+  If a line was marked **done** on a device that had not yet synchronised, that
+  tick prevails: the shop is open again for everyone, and the line is shown as
+  **done** whatever has been taken off the menu meanwhile (FR-SHOP-2,
+  FR-SYNC-1). *(New in v0.6. FR-SHOP-3's lock protects ticks; a shop with none
+  has nothing to protect, and a menu locked by mistake had no way out but to
+  finish a shop that never happened.)*
 
 ### 5.8 Cross-device sync and reconciliation
 

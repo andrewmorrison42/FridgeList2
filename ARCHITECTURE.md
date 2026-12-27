@@ -473,6 +473,7 @@ exactly with the risk:
 | Wait List addition | yes | yes — deliberate and purely additive |
 | Tick / untick | n/a | yes (§5.4) |
 | Mark cooked | yes | yes (FR-MENU-2 — not a menu change) |
+| Back to planning | n/a | only while nothing is ticked (FR-SHOP-5, below) |
 
 Read the `open` column: **there is no destructive operation in it at all.** The
 merge engine's hardest case — a removal racing a tick — cannot arise, because
@@ -485,6 +486,20 @@ untick safe, which the lock does not address — but it now guards a far narrowe
 risk than it was originally drawn to cover. That is the right direction for a
 system with one hard guarantee: prefer making a failure impossible over making
 it recoverable.
+
+**Going back to planning (FR-SHOP-5, 0.9.0)** reopens the window for removals, so
+it is only allowed when the principle still holds: while nothing is ticked. A
+phone cannot know what one with no signal has ticked, so two rules in the engine
+cover the rest:
+
+- **A tick keeps its shop open.** `shopPhases` counts a shop with a standing tick
+  as `open`, even if it has been unlocked. When such a tick arrives, every phone
+  is shopping again.
+- **A ticked line is always on the list.** If its meal was taken off the menu
+  meanwhile, the line stays, saying so. This holds for an edited recipe too.
+
+Both are tested by two phones doing all of this in random order, with and
+without signal (`test/weeks.test.js`).
 
 ### 5.10 Phones on different versions
 
@@ -667,7 +682,7 @@ runs on demand (§5.7).
 **Locking the menu is one action; joining as a shopper is another.** They are
 deliberately separate:
 
-- **"Menu is settled"** — pressed once, by whoever happens to be there, after
+- **"Start shopping"** — pressed once, by whoever happens to be there, after
   the meals are chosen. It locks the menu for everyone. Concurrent presses are
   harmless: the lock is a true-wins register (§5.4), so two people pressing it
   produce one lock.
@@ -923,10 +938,19 @@ Carrying is recorded when the next menu is settled, which is too late to have
 chosen differently. So while planning, `weeksLeft` marks a meal as left over as
 soon as its own shop is finished.
 
-The **"Check before you buy"** section (FR-MENU-7) is derived, not
-stored: ingredients needed *only* by `carried` selections, with no `planned`
-selection or staple also needing them. An ingredient needed by both is already
-on the main list and does not appear here (FR-MENU-7.3).
+What happens to a left-over meal's ingredients (FR-MENU-7) is derived, not
+stored, from what happened to each in the shops the meal has been through:
+
+| Last time | Now |
+|---|---|
+| On the list, not ticked | On the list. Nobody bought it, so there is nothing to ask |
+| Ticked, or "Have it" | **Check before you buy**, unless on the list for another reason |
+| A Pantry item nobody needed | At home already, with the others |
+
+Until 0.9.0 all of them were asked about, one by one, above the list: two
+left-over meals put four screens of questions before the first thing to buy. The
+section is open while planning, one line in the shop, and what nobody answered
+is named on the finishing screen, since nothing else would mention it.
 
 From that section a line can be moved onto the main list, or dismissed. Neither
 is required — it is a prompt, not a gate. Dismissal is scoped to the current
@@ -1514,6 +1538,7 @@ Architectural, needing an answer before or during implementation:
   Neither is specified. Worth settling before implementation, because "we
   locked it too early" is a thing that will happen. Note this is *not* the same
   as the unfinished-shop case, which is resolved (§8.6, FR-SHOP-4).
+  **Resolved** (0.9.0): FR-SHOP-5. Back to planning, while nothing is ticked.
 - **A5.** Related: nothing forces anyone to tap "start shopping". If the
   household simply begins ticking, either the app must treat the first tick as
   an implicit lock, or ticking must be unavailable until the shop is open. The

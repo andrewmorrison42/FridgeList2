@@ -173,6 +173,7 @@ export async function mount(root, { storage } = {}) {
         // the confirmation shadows every screen and the only way out is to
         // answer it, which is not what tapping "Recipes" means.
         app.ui.confirmingClose = false;
+        app.ui.backError = null;
         app.ui.flash = null;
         if (app.ui.tab !== args[0]) { app.ui.scrollTo = 0; app.ui.folds = {}; app.ui.autoFold = null; }
         app.ui.tab = args[0];
@@ -205,10 +206,15 @@ export async function mount(root, { storage } = {}) {
         await app.joinShop().catch(() => {});        // no signal: they are named, and join at the next check
         break;
       case 'lock':
+        app.ui.backError = null;
         app.generateList();                 // transitions first, then lock
         app.lockShop();
         app.ui.tab = 'list'; location.hash = 'list'; app.ui.scrollTo = 0;
         await app.joinShop({ silent: false }).catch(() => {});
+        break;
+      case 'unlock':
+        app.ui.backError = (await app.unlockShop()).error ?? null;
+        if (!app.ui.backError) { app.ui.tab = 'plan'; location.hash = 'plan'; app.ui.scrollTo = 0; }
         break;
       case 'join':       await app.joinShop().catch(() => {}); break;
       case 'close':
@@ -382,8 +388,22 @@ export async function mount(root, { storage } = {}) {
 
   function render() {
     if (lost) return;                      // another tab has the app now
+    // The shop has been started, or finished, perhaps on another phone. What
+    // was being answered here no longer applies, and the list is a different
+    // list: read it from its top, where it asks who is shopping.
+    const { id, phase } = app.shop;
+    const now = `${id} ${phase}`;
+    if (app.ui.shopDrawn && app.ui.shopDrawn !== now) {
+      if (app.ui.confirmingClose || app.ui.tab === 'list') app.ui.scrollTo = 0;
+      app.ui.confirmingClose = false;
+      app.ui.backError = null;
+    }
+    app.ui.shopDrawn = now;
+    const moving = app.ui.scrollTo !== null && app.ui.scrollTo !== undefined;
     const scroll = app.ui.scrollTo ?? window.scrollY;
-    const place = app.ui.scrollTo === null || app.ui.scrollTo === undefined ? holdPlace(root) : null;
+    // At the very top there is no place to hold. Holding one anyway slid a
+    // phone just opened down past whatever arrived above the first line.
+    const place = !moving && window.scrollY > 0 ? holdPlace(root) : null;
     foldFinished(app, root);
     app.ui.scrollTo = null;
     try {
@@ -410,7 +430,7 @@ export async function mount(root, { storage } = {}) {
       app.ui.confirmingClose
         ? h('main', {}, closeReport(app),
             h('div', { class: 'actions' },
-              h('button', { class: 'primary', onClick: () => onAction('close') }, app.outstanding().length > 0 ? 'Finish anyway' : 'Finish shopping'),
+              h('button', { class: 'primary', onClick: () => onAction('close') }, app.outstanding().length + app.list().carryOver.length > 0 ? 'Finish anyway' : 'Finish shopping'),
               h('button', { onClick: () => onAction('cancelClose') }, 'Keep shopping')))
         : h('main', {}, view(app, { onAction })),
       h('nav', {}, TABS.map(([id, label]) => h('button', {

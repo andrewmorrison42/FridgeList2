@@ -51,6 +51,9 @@ export function connectView(app, { onAction }) {
             h('button', { onClick: () => onAction('syncNow') }, 'Sync now'),
             h('button', { onClick: () => onAction('signOut') }, 'Disconnect'),
           ),
+          h('div', { class: 'actions' }, h('button', { onClick: () => onAction('copyCode') }, 'Copy the code for another phone')),
+          h('p', { class: 'hint' }, 'Send it to them. They paste it where a new phone asks for it, then sign in with their own Microsoft account.'),
+          app.ui.tab === 'settings' && app.ui.flash && h('p', { class: 'ok', role: 'status' }, app.ui.flash),
         )
       : h('div', {},
           h('p', { class: 'hint' },
@@ -370,3 +373,30 @@ function folderChooser(app, { onAction }) {
     c.current ? h('span', { class: 'ok' }, 'In use') : h('button', { onClick: () => onAction('folderChoose', c) }, 'Use this one'),
   )));
 }
+
+/**
+ * A phone that shares with nobody, which a new one is, says so where it cannot
+ * be missed, and takes the code there and then. The code is the same client id
+ * Setup asks for, copied from a phone that has it: nobody types 36 characters.
+ */
+export function newPhoneCard(app, { onAction }) {
+  if (app.shared || app.ui.alone) return null;
+  const { clientId, authError } = app.config;
+  let code = '';
+  return h('div', { class: 'shopper' },
+    h('p', { class: 'ask' }, clientId ? 'This phone is not connected' : 'Is there a family list already?'),
+    h('p', { class: 'hint' }, clientId
+      ? 'What you add here stays on this phone. Sign in to see the family\'s list.'
+      : 'This phone has a list of its own for now. On a phone that is connected, open Setup, tap Copy the code for another phone, and send it to this one.'),
+    app.ui.codeError && h('p', { class: 'warn-text' }, app.ui.codeError),
+    authError && h('p', { class: 'warn-text' }, authError),
+    h('form', { onSubmit: (e) => { e.preventDefault(); onAction('useCode', code); } },
+      !clientId && h('input', { type: 'text', placeholder: 'Paste the code', 'aria-label': 'Code from a connected phone',
+        autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', onInput: (e) => { code = e.target.value; } }),
+      h('button', { class: 'primary', type: 'submit' }, clientId ? 'Sign in' : 'Connect')),
+    h('button', { class: 'quiet', onClick: () => onAction('alone') }, 'Use this phone on its own'),
+  );
+}
+
+/** The client id in whatever was pasted: the code alone, or the whole message it came in. */
+export const codeIn = (text) => /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.exec(text ?? '')?.[0].toLowerCase() ?? null;

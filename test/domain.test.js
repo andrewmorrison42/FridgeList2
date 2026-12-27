@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { createDevice } from '../src/core/events.js';
 import { doubleTicked } from '../src/core/merge.js';
-import { toShoppingUnit, scaleForServings, formatQuantity, formatToBuy } from '../src/core/units.js';
+import { toShoppingUnit, scaleForServings, formatQuantity, formatToBuy, amountToBuy, looksLikeGrams } from '../src/core/units.js';
 import { selections, carryOverTransitions, weeksLeft, PLANNED, CARRIED, FLAGGED, COOKED } from '../src/core/carryover.js';
 import { generate, groupForDisplay } from '../src/core/generate.js';
 import { currentShop, nextShopId, permissions, explainRefusal, GENESIS_SHOP } from '../src/core/shop.js';
@@ -343,6 +343,25 @@ describe('at home already, Need it, and Wait List items typed in', () => {
     const after = generate(library, { events, shopId: 'shop-0002', added: new Set(['basil']) });
     expect(after.lines.map((l) => l.ingredientId)).toContain('basil');
     expect(after.carryOver.map((l) => l.ingredientId)).toEqual(['capsicum']);
+  });
+});
+
+describe('what an amount counts', () => {
+  const line = (name, qty, unit = 'qty', kind = 'recipe') => ({ name, qty, unit, sources: [{ kind, qty }] });
+
+  it('says so where the name does not', () => {
+    expect(amountToBuy(line('Garlic', 30.4))).toBe('31 cloves');
+    expect(amountToBuy(line('Garlic', 1))).toBe('1 clove');
+    expect(amountToBuy(line('Bok choi (bunch)', 2))).toBe('2');
+    expect(amountToBuy(line('Butter', 300, 'g'))).toBe('300 g');
+  });
+
+  it('suspects grams entered as a number of things, and never calls them cloves or sheets', () => {
+    expect(looksLikeGrams(line('Kidney beans (tin)', 420))).toBe(true);
+    expect(amountToBuy(line('Puff pastry', 500))).toBe('500');
+    for (const fine of [line('Eggs (whole)', 24), line('Flour', 420, 'g'), line('Tea bags', 100, 'qty', 'staple')]) {
+      expect(looksLikeGrams(fine)).toBe(false);
+    }
   });
 });
 

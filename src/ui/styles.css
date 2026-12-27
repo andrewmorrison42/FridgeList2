@@ -91,9 +91,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
    section of the shop has its colour. */
 .sign {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 58px; margin: 0 -16px; padding: var(--settle) 16px 0; border: 0;
+  min-height: 52px; margin: 0 -16px; padding: var(--settle) 16px 0; border: 0;
   background: var(--here, var(--ink)); color: #fff;
-  font-size: 30px; line-height: 34px; font-weight: 800;
+  font-size: 28px; line-height: 32px; font-weight: 800;
 }
 .sign .count { flex: none; font-size: 18px; line-height: 24px; font-weight: 600; }
 .sign.page { margin-bottom: 12px; color: var(--paper); }
@@ -101,7 +101,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .dept > .sign { position: sticky; top: var(--head); z-index: 3; padding: 0; }
 .dept > .sign > button {
   flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  min-height: 58px; padding: 6px 16px 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left;
+  min-height: 52px; padding: 6px 16px 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left;
 }
 .dept > .sign > button:focus-visible { outline-color: #fff; outline-offset: -5px; }
 /* Finished: the colour goes, so what still has colour is what is left. */
@@ -153,7 +153,7 @@ p.warn-text, div.warn-text {
 .status > .warn-text, .status > .refusal { max-width: 736px; margin: 6px auto; }
 
 /* Who is shopping: which letter is whose. */
-.roster { display: flex; flex-wrap: wrap; gap: 6px 16px; max-width: 736px; margin: 2px auto 4px; }
+.roster { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 8px; }
 .who { display: flex; align-items: center; gap: 7px; font-size: 16px; line-height: 20px; font-weight: 600; }
 .who > span { padding-top: .15em; }
 .who.stale { padding: 2px 8px 2px 3px; border-radius: 4px; background: var(--caution); color: var(--on-caution); }
@@ -228,6 +228,7 @@ li.done .qty, li.done .for { color: var(--got); }
 .shopper .ask { font-size: 20px; line-height: 26px; font-weight: 800; }
 .shopper form { display: flex; gap: 10px; margin: 10px 0 0; }
 .shopper input { flex: 1 1 8em; min-width: 0; }
+.shopper > .quiet { margin: 4px 0 -8px -6px; }
 
 /* Left over, and to be checked: the caution sign, which opens. */
 .carry { margin: 0 0 16px; }
@@ -253,6 +254,12 @@ details[open] > summary::before { transform: rotate(45deg); }
 .meal.cooked strong { color: var(--got); text-decoration: line-through; text-decoration-thickness: 2px; }
 .since { font-size: 15px; line-height: 19px; font-weight: 500; color: var(--quiet); }
 .settle-note { margin-top: 0; text-align: center; }
+/* How many a meal is for: reads as words, opens the phone's own wheel. */
+select.serves {
+  min-height: 44px; margin: -4px 0 -6px -4px; padding: .15em 4px 0 0; border: 0; background: transparent;
+  color: var(--quiet); font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px;
+}
+select.serves option { color: initial; }
 
 .hint { color: var(--quiet); font-size: 16px; line-height: 22px; }
 .locked { font-weight: 600; }
@@ -362,7 +369,7 @@ nav {
   background: var(--paper); border-top: 1px solid var(--edge);
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
-nav button { min-height: 58px; padding-inline: 2px; border: 0; border-radius: 0; color: var(--quiet); font-weight: 600; }
+nav button { min-height: 50px; padding-inline: 2px; border: 0; border-radius: 0; color: var(--quiet); font-weight: 600; }
 nav button.on { color: var(--ink); font-weight: 800; box-shadow: inset 0 5px 0 var(--ink); }
 
 /* --- paper ---------------------------------------------------------------- */
@@ -379,7 +386,7 @@ nav button.on { color: var(--ink); font-weight: 800; box-shadow: inset 0 5px 0 v
   html, body { background: #fff; padding: 0; font-size: 12pt; line-height: 1.25; }
   .status, nav, button, input, select, label.check, .keep-awake, .hint { display: none !important; }
   main { max-width: none; padding: 0; }
-  section.has-paper > :not(.on-paper) { display: none !important; }
+  section.has-paper > :not(.on-paper), main > .shopper { display: none !important; }
   .on-paper { display: block; }
   .sign { margin: 0; padding: 0; background: none; color: #000; font-size: 22pt; }
   .chip-sign { background: none; color: #000; border: 1pt solid #000; }

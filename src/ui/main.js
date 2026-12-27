@@ -8,7 +8,7 @@ import { h, clear } from './dom.js';
 import { look } from './look.js';
 import { statusBar, closeReport } from './status.js';
 import { planView, listView, waitListView, recipesView } from './views.js';
-import { connectView } from './connect.js';
+import { connectView, newPhoneCard, codeIn } from './connect.js';
 import {
   recipeToDraft, blankRow, rebaseDraft, moveItem, deleteRecipe, setFeature, setStaple, removeStaple, setIngredient,
 } from '../core/recipes-format.js';
@@ -164,7 +164,7 @@ export async function mount(root, { storage } = {}) {
   document.addEventListener('visibilitychange', () => { if (lost && document.visibilityState === 'visible') useThisOne(); });
 
   app = await createApp({ storage });
-  app.ui = { tab: location.hash.slice(1) || 'list', search: '', confirmingClose: false, hideDone: local.get('hideDone', false), ...keptScreen() };
+  app.ui = { tab: location.hash.slice(1) || 'list', search: '', confirmingClose: false, hideDone: local.get('hideDone', false), alone: local.get('alone', false), ...keptScreen() };
 
   const onAction = async (action, ...args) => {
     switch (action) {
@@ -186,7 +186,10 @@ export async function mount(root, { storage } = {}) {
         app.ui.openRecipe = args[0];
         app.ui.flash = null;
         break;
-      case 'plan':       app.planRecipe(args[0], args[1]); break;
+      case 'plan':
+        app.planRecipe(args[0], args[1]);
+        app.ui.search = '';                 // found, and now on the menu below
+        break;
       case 'unplan':     app.unplanRecipe(args[0]); break;
       case 'cooked':     app.markCooked(args[0]); break;
       case 'addWait':    app.addWaitList(args[0]); app.ui.waitSearch = ''; break;
@@ -229,6 +232,18 @@ export async function mount(root, { storage } = {}) {
         try { keepScreen(app.ui); await app.connect(); }
         catch (err) { keptScreen(); app.config.authError = err.message; }
         break;
+      case 'useCode': {
+        const code = app.config.clientId || codeIn(args[0]);
+        if (!code) { app.ui.codeError = 'That is not the code. It is copied from Setup on a phone that is already connected.'; break; }
+        app.ui.codeError = null;
+        app.setConfig('clientId', code);
+        return onAction('signIn');
+      }
+      case 'copyCode':
+        app.ui.flash = (await copyRich(null, `Fridge List code: ${app.config.clientId}`))
+          ? 'Copied. Paste it into a message to them.' : 'Could not reach the clipboard on this phone.';
+        break;
+      case 'alone':      app.ui.alone = true; local.set('alone', true); break;
       case 'signOut':    app.disconnect(); location.reload(); break;
       case 'syncNow':    await app.refresh({ force: true }); break;
       case 'recipesFile':
@@ -432,7 +447,7 @@ export async function mount(root, { storage } = {}) {
             h('div', { class: 'actions' },
               h('button', { class: 'primary', onClick: () => onAction('close') }, app.outstanding().length + app.list().carryOver.length > 0 ? 'Finish anyway' : 'Finish shopping'),
               h('button', { onClick: () => onAction('cancelClose') }, 'Keep shopping')))
-        : h('main', {}, view(app, { onAction })),
+        : h('main', {}, ['list', 'plan', 'wait'].includes(app.ui.tab) && newPhoneCard(app, { onAction }), view(app, { onAction })),
       h('nav', {}, TABS.map(([id, label]) => h('button', {
         class: app.ui.tab === id ? 'on' : '', 'aria-current': app.ui.tab === id ? 'page' : null, onClick: () => onAction('tab', id),
       }, label))),

@@ -67,3 +67,24 @@ export function formatToBuy(quantity, unit) {
   const n = quantity < 10 ? up(1, 0.01) : up(10, 0.05);
   return n >= 1000 ? formatToBuy(1000, unit) : `${n} ${unit}`;
 }
+
+// Counted things whose name does not say what is counted. "Garlic 31" is no
+// help in a shop; the others ("Bok choi (bunch)", "Eggs (whole)") say already.
+const COUNTED = { garlic: 'clove', thyme: 'sprig', rosemary: 'sprig', celery: 'stick', 'puff pastry': 'sheet', 'filo pastry': 'sheet' };
+// More than this of one thing for one meal is a weight someone entered as a number.
+const TOO_MANY = 60;
+
+/** A shopping-list line's amount, saying what it counts where the name does not. */
+export function amountToBuy({ name, qty, unit }) {
+  const n = formatToBuy(qty, unit);
+  const word = unit === 'qty' && qty < TOO_MANY && COUNTED[name?.toLowerCase()];
+  return word ? `${n} ${word}${n === '1' ? '' : 's'}` : n;
+}
+
+/**
+ * Is this line's number really grams? "Kidney beans (tin) 420" is not 420 tins.
+ * The recipe has no unit there, so this can only be suspected, and is said
+ * rather than quietly corrected (§10).
+ */
+export const looksLikeGrams = (line) => line.unit === 'qty'
+  && line.sources.some((s) => (s.kind === 'recipe' || s.kind === 'carried') && s.qty >= TOO_MANY);

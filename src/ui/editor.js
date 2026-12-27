@@ -174,10 +174,10 @@ export function editorView(app, { onAction }) {
 
     h('h2', {}, 'Method'),
     h('p', { class: 'hint' }, 'One step per line. Start a line with — for a heading.'),
-    h('textarea', { rows: '8', onInput: set('method') }, d.method),
+    h('textarea', { rows: '8', 'aria-label': 'Method', onInput: set('method') }, d.method),
 
     h('h2', {}, 'Notes'),
-    h('textarea', { rows: '3', onInput: set('notes') }, d.notes),
+    h('textarea', { rows: '3', 'aria-label': 'Notes', onInput: set('notes') }, d.notes),
 
     h('div', { class: 'actions' },
       h('button', { class: 'primary', disabled: d.saving, onClick: () => onAction('draftSave') },

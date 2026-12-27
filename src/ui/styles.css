@@ -110,6 +110,10 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .dept.finished > .sign > button:focus-visible { outline-color: var(--ink); }
 .dept.finished + .dept.finished > .sign { border-top: 1px solid var(--paper); }
 
+/* Where to go back to, on the finishing screen: the same signs, lower. */
+.sign.low { min-height: 42px; margin-top: 10px; font-size: 21px; line-height: 26px; font-weight: 700; }
+.sign.low .count { font-size: 16px; }
+
 .aisle > h3 { margin: 0; padding: 14px 0 0; font-size: 16px; line-height: 20px; color: var(--here-ink); }
 
 /* A small sign: where something belongs, off the shopping list. */
@@ -322,12 +326,12 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .flags label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
 .ing-rows { margin: 8px 0; }
 .ing-item { border-bottom: 1px solid var(--line); padding: 10px 0; }
-.ing-line { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.ing-line { display: flex; gap: 4px; align-items: center; margin: 4px 0; }
 .ing-line input, .ing-line select { padding-inline: 9px; }
 .ing-line .ing-name, .ing-line .ing-desc { flex: 1 1 auto; min-width: 0; }
 .ing-line .ing-name { font-weight: 700; }
 .ing-line .ing-qty, .ing-line .unit, .ing-line select, .ing-line .unit-fixed { flex: 0 0 5em; width: 5em; }
-.ing-line .ghost, .ing-heading .ghost { flex: none; width: 38px; padding-inline: 0; }
+.ing-line .ghost, .ing-heading .ghost { flex: none; width: 44px; padding-inline: 0; }
 .unit-fixed { color: var(--quiet); padding: .15em 0 0 4px; }
 .web-line { margin: 4px 0; color: var(--quiet); font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
@@ -338,7 +342,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .new-ing select { background: #fff; color: #14181b; border-color: #14181b; }
 .alloc { display: flex; flex-wrap: wrap; gap: 8px; }
 .alloc select { flex: 1 1 8.5em; min-width: 0; font-size: 16px; }
-.ing-heading { display: flex; gap: 6px; align-items: center; padding: 18px 0 6px; border-bottom: 3px solid var(--ink); }
+.ing-heading { display: flex; gap: 4px; align-items: center; padding: 18px 0 6px; border-bottom: 3px solid var(--ink); }
 .ing-heading .heading-name { flex: 1 1 auto; min-width: 0; font-weight: 800; }
 
 /* --- Setup --------------------------------------------------------------- */
@@ -349,7 +353,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .staples .chip-sign { display: inline-block; margin-top: 3px; }
 .staple-qty { flex: none; width: 5em; }
 .staples .unit-fixed { flex: 0 0 2.6em; padding-left: 0; }
-.staples .ghost { width: 40px; padding-inline: 0; }
+.staples .ghost { flex: none; width: 44px; margin-right: -10px; padding-inline: 0; }
 .staple-add { display: flex; gap: 8px; margin: 12px 0; }
 .staple-add input:first-child { flex: 1 1 auto; min-width: 0; }
 .ingredients li.ing-edit { display: block; padding: 12px 0; }

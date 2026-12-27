@@ -6,7 +6,7 @@ import { personIn } from '../core/initials.js';
 import { amountToBuy } from '../core/units.js';
 import { groupForDisplay } from '../core/generate.js';
 import { CATEGORIES } from '../core/recipes-format.js';
-import { pageSign, sectionChip } from './sign.js';
+import { pageSign, signOf } from './sign.js';
 
 const SLIDERS = '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 8h10M20.5 8H23M3 18h2.500M13 18h10"/><circle cx="16.800" cy="8" r="3.500"/><circle cx="9.200" cy="18" r="3.500"/></svg>';
 
@@ -98,8 +98,15 @@ export function refusal(app, action, onAction) {
 
 /** Shown before finishing: what nobody ticked, and who might not have synced. */
 export function closeReport(app) {
-  // In the order of the shop, with the section, for whoever goes back.
-  const outstanding = groupForDisplay(app.outstanding(), { categoryOrder: CATEGORIES }).flatMap((d) => d.aisles.flatMap((a) => a.lines));
+  const outstanding = app.outstanding();
+  // Under the signs, in the order of the shop, for whoever goes back.
+  const bySection = (lines) => groupForDisplay(lines, { categoryOrder: CATEGORIES }).map((d) => {
+    const [cls, label] = signOf(d);
+    const rows = d.aisles.flatMap((a) => a.lines);
+    return h('div', { class: cls },
+      h('h2', { class: 'sign low' }, h('span', {}, label), h('span', { class: 'count' }, String(rows.length))),
+      h('ul', {}, rows.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), h('span', { class: 'qty' }, amountToBuy(l))))));
+  });
   // Left over from a meal not cooked, and nobody has said if it is still there.
   // Not on the list, so nothing else will mention it. FR-MENU-7.
   const unchecked = app.list().carryOver;
@@ -115,12 +122,12 @@ export function closeReport(app) {
       ? unchecked.length === 0 && h('p', { class: 'ok' }, 'Everything on the list is ticked.')
       : h('div', {},
           h('p', { class: 'ok' }, outstanding.length === 1 ? 'Nobody has ticked this:' : `Nobody has ticked these ${outstanding.length}:`),
-          h('ul', {}, outstanding.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), sectionChip(l.category), h('span', { class: 'qty' }, amountToBuy(l))))),
+          bySection(outstanding),
         ),
 
     unchecked.length > 0 && h('div', { class: 'unchecked' },
       h('p', { class: 'ok' }, `Nobody has said whether ${unchecked.length === 1 ? 'this is' : `these ${unchecked.length} are`} still at home:`),
-      h('ul', {}, unchecked.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), sectionChip(l.category), h('span', { class: 'qty' }, amountToBuy(l)))))),
+      bySection(unchecked)),
 
     // Informational only (FR-SYNC-4.2): nothing to decide, but worth a look
     // in the trolleys before the receipt.

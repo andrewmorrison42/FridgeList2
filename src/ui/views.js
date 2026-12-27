@@ -104,12 +104,15 @@ export function planView(app, { onAction }) {
     return h('li', { dataset: { line: `${where} ${r.id}` } },
       h('button', { class: 'link grow', onClick: () => onAction('peek', r.id) },
         r.name,
-        // The cook-history signal belongs where recipes are chosen, not only
-        // in a separate history view (FR-REC-4).
-        history.has(r.id) && h('span', { class: 'since' }, lastHad(history.get(r.id))),
+        // How many it is for, before choosing it; and the cook-history signal
+        // belongs where recipes are chosen, not only in a separate history
+        // view (FR-REC-4).
+        h('span', { class: 'since' }, [on && weeksLeft(sel, id) === 0 ? 'On the menu' : `Serves ${r.servings}`,
+          history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. ')),
       ),
+      // Once added, the number can be changed right here.
       on && weeksLeft(sel, id) === 0
-        ? h('span', { class: 'for' }, 'On the menu')
+        ? servingsChoice(app, sel, r.name, onAction)
         : h('button', { 'aria-label': `Add ${r.name}`, onClick: () => onAction('plan', r.id, r.servings) }, on ? 'Add again' : 'Add'));
   }));
   const matching = (q) => [...recipes.values()]
@@ -605,6 +608,7 @@ function peekView(app, r, onAction) {
         onClick: () => { onAction('plan', r.id, r.servings); onAction('peek', null); } }, on ? 'Add again' : 'Add to menu'),
     ),
     onNext && h('p', { class: 'ok' }, 'On the menu'),
+    onNext && app.can.canEditMenu && servingsChoice(app, sel, r.name, onAction),
     h('h1', { class: 'recipe-name' }, r.name),
     h('p', { class: 'hint' },
       [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(app.history.get(r.id))].filter(Boolean).join('. '), '.'),

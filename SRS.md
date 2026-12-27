@@ -2,6 +2,10 @@
 
 **Status:** Draft v0.4. Derived from [`URS.md`](URS.md) (v0.1, 2026-09-13).
 
+**Changes in v0.7 (2026-12-28):** **FR-MENU-7** replaced, on the
+stakeholder's decision: only what was not bought carries to the next shop,
+as Wait List items that name their recipe, and the recipe is flagged.
+
 **Changes in v0.6 (2026-12-27):** both on the stakeholder's decision, after a
 design review of the app.
 - **FR-MENU-7** amended: an ingredient of a left-over meal that nobody bought
@@ -193,49 +197,18 @@ A menu selection's status shall be one of: **Planned**, **Cooked**,
   Flagged entry is deliberately dropped. Once a shop has started the menu
   is locked for its duration — see FR-SHOP-3. *(Amended v0.2, as
   FR-MENU-1.)*
-- **FR-MENU-7.** When a shopping list is (re)generated and it includes a
-  **Carried over** entry, the system shall not fold that entry's
-  ingredients into the ordinary combined shopping-list lines (FR-LIST-2)
-  unchecked. Instead:
-  1. Any ingredient needed *only* by one or more **Carried over**
-     entries (i.e. no current **Planned** menu selection or staple also
-     needs it) shall be shown in a distinct **"Carried over —
-     check before buying"** section of the shopping list, separate
-     from the main grouped list (FR-LIST-6). This exists as a reminder
-     that the ingredient may already have been used for something else
-     in the intervening week, even though it was originally bought or
-     earmarked for the carried-over recipe.
-  2. From that section, a user may move an ingredient onto the main
-     shopping list (it is still needed, buy it) or dismiss it (it's
-     still on hand, don't buy it this shop). Neither action is
-     required before the list can be used — the section is a prompt,
-     not a block.
-  3. An ingredient needed by a **Carried over** entry *and* by a
-     current **Planned** entry or staple is already on the main list
-     via that other source and shall not additionally appear in the
-     carried-over section — it is being bought regardless, so there is
-     nothing to check.
-  4. An ingredient that was on an earlier shop's list for the **Carried
-     over** entry, and was not **done** when that shop finished, was not
-     bought. It shall go straight on the main list, its quantity added to
-     any other need for it, and shall not be asked about. *(v0.6)*
-  5. An ingredient the household usually has in (a Pantry item, when that
-     option is on) shall be shown with the others at home, not in this
-     section, unless it was said to be needed and falls under 4. *(v0.6)*
-  6. The section shall be shown while planning, when the cupboard is
-     there to look in. Whatever nobody has answered by the end of the shop
-     shall be named in the completion step (FR-SHOP-4, FR-SYNC-4.3).
-     *(v0.6)*
-  *(URS §4.5. Supersedes the earlier draft of this requirement, which
-  specified a per-ingredient yes/no prompt; the stakeholder's revision
-  is a visible reminder list rather than a gate, on the grounds that the
-  real risk is a carried-over ingredient having been silently consumed
-  by an unrelated meal, not merely forgotten. This also resolves the
-  open question in URS §10 about whether the decision should be
-  "remembered": there is no yes/no decision being remembered any more —
-  dismissing an item from the section only affects the current shop, and
-  it is free to reappear next time if the entry is still Carried over
-  and still unresolved.)*
+- **FR-MENU-7.** A **Carried over** entry puts no ingredients on a later
+  list by itself. *(v0.7, on the stakeholder's decision; replaces the
+  "check before buying" section of v0.1 to v0.6.)*
+  1. When a shop is finished, any amount needed by a recipe on a line that
+     is not **done** shall be added to the Wait List, naming the recipe and
+     the amount. Staples are not added: they return on every list.
+  2. Such an item is on each later list until it is bought (FR-LIST-7),
+     removed, or settled with "Have it" (FR-LIST-4), whether or not the
+     meal has since been cooked.
+  3. While it waits, the recipe shall be shown as missing that ingredient.
+  4. If the recipe is planned again for the current shop, the new plan's
+     amount replaces the missed one, so it is not counted twice.
 
 ### 5.5 Wait List
 
@@ -252,7 +225,7 @@ A menu selection's status shall be one of: **Planned**, **Cooked**,
 
 - **FR-LIST-1.** Generating a shopping list shall combine, into one
   list: every ingredient line implied by the current week's menu
-  selections (excluding suppressed carry-over lines per FR-MENU-7),
+  selections planned for this shop (FR-MENU-7),
   every staple ingredient (FR-STA-1), and every open Wait List item.
 - **FR-LIST-2.** Where the same ingredient arises from more than one
   source (e.g. two recipes, or a recipe and a staple), the system shall

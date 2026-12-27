@@ -206,7 +206,6 @@ export async function mount(root, { storage } = {}) {
       case 'removeWait': app.removeWaitList(args[0]); break;
       case 'suppress':   app.suppressLine(args[0]); break;
       case 'addLine':    app.addLine(args[0]); break;
-      case 'dismiss':    app.dismissCarryOver(args[0]); break;
       case 'tick':
         app.setDone(args[0], args[1]);
         // Whoever is ticking is shopping, said or not: nobody's work is invisible.
@@ -486,7 +485,7 @@ export async function mount(root, { storage } = {}) {
       app.ui.confirmingClose
         ? h('main', {}, closeReport(app),
             h('div', { class: 'actions' },
-              h('button', { class: 'primary', onClick: () => onAction('close') }, app.outstanding().length + app.list().carryOver.length > 0 ? 'Finish anyway' : 'Finish shopping'),
+              h('button', { class: 'primary', onClick: () => onAction('close') }, app.outstanding().length > 0 ? 'Finish anyway' : 'Finish shopping'),
               h('button', { onClick: () => onAction('cancelClose') }, 'Keep shopping')))
         : h('main', {}, ['list', 'plan', 'wait'].includes(app.ui.tab) && newPhoneCard(app, { onAction }), view(app, { onAction })),
       h('nav', {}, TABS.map(([id, label]) => h('button', {

@@ -97,7 +97,7 @@ export function amountToBuy({ name, qty, unit, sources = [] }) {
  * suspected, so it is said rather than quietly corrected (§10).
  */
 export const looksTooMany = (line) => line.unit === 'qty'
-  && line.sources.some((s) => (s.kind === 'recipe' || s.kind === 'carried') && (s.misread || s.qty >= TOO_MANY));
+  && line.sources.some((s) => (s.kind === 'recipe' || s.kind === 'missed') && (s.misread || s.qty >= TOO_MANY));
 
 // About what one of these gives a cook, in millilitres chopped, mashed or
 // squeezed, and what one weighs. For suggesting how many to buy; anything not

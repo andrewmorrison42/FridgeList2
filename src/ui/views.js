@@ -69,6 +69,7 @@ export function planView(app, { onAction }) {
   const meals = (n) => (n > 0 ? `${n} meal${n === 1 ? '' : 's'}` : null);
 
   const nameOf = (sel) => recipes.get(sel.recipeId)?.name ?? sel.recipeId;
+  const missing = app.missing();
   /** A chosen meal's name, which opens its recipe (if the book still has it). */
   const title = (sel) => (recipes.has(sel.recipeId)
     ? h('button', { class: 'link meal-name', onClick: () => onAction('peek', sel.recipeId) }, nameOf(sel))
@@ -82,6 +83,7 @@ export function planView(app, { onAction }) {
       menuPaper(app, chosen),
       h('ul', { class: 'chosen' }, chosen.map((sel) => h('li', { class: `meal ${sel.status}` }, h('div', { class: 'grow' },
         title(sel),
+        missingNote(missing, sel.recipeId),
         h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`))))),
       chosen.length > 0 && h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
       refusal(app, 'canEditMenu', onAction),
@@ -109,6 +111,7 @@ export function planView(app, { onAction }) {
         // view (FR-REC-4).
         h('span', { class: 'since' }, [on && weeksLeft(sel, id) === 0 ? 'On the menu' : `Serves ${r.servings}`,
           history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. ')),
+        missingNote(missing, r.id),
       ),
       // Once added, the number can be changed right here.
       on && weeksLeft(sel, id) === 0
@@ -136,6 +139,7 @@ export function planView(app, { onAction }) {
       h('ul', { class: 'chosen' }, toCook.map((sel) => h('li', { class: `meal ${sel.status}` },
         h('div', { class: 'grow' },
           title(sel),
+          missingNote(missing, sel.recipeId),
           h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`),
           // Carried twice, it must be resolved, not carried silently again (FR-MENU-5).
           sel.status !== COOKED && weeksLeft(sel, id) > 1 && h('span', { class: 'flagged-text' }, 'Left over twice. Cook it, remove it, or add it again'),
@@ -153,6 +157,7 @@ export function planView(app, { onAction }) {
       : h('ul', { class: 'chosen' }, next.map((sel) => h('li', { class: `meal ${sel.status}` },
           h('div', { class: 'grow' },
             title(sel),
+            missingNote(missing, sel.recipeId),
             sel.status === COOKED ? h('span', { class: 'for' }, 'Cooked') : servingsChoice(app, sel, nameOf(sel), onAction)),
           sel.status !== COOKED && h('button', { class: 'quiet', onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
           remove(sel),
@@ -216,7 +221,7 @@ export function listView(app, { onAction }) {
   // Straight after a shop, "are they still there?" is a silly question. It is
   // one for when the next shop is being planned.
   const planning = phase !== 'open' && [...app.selections.values()].some((s) => s.status !== COOKED && weeksLeft(s, id) === 0);
-  const { lines: visible, atHome, carryOver, problems } = app.list();
+  const { lines: visible, atHome, problems } = app.list();
   const { who, letter } = app.ticks();
   const done = (l) => who.has(l.ingredientId);
   const twice = app.boughtTwice();
@@ -254,23 +259,6 @@ export function listView(app, { onAction }) {
 
     app.ui.backError && h('p', { class: 'warn-text' }, app.ui.backError),
 
-    // Left over from a meal not cooked. A prompt, not a gate: nothing has to be
-    // answered before the list can be used (FR-MENU-7.2). Open while planning,
-    // when the cupboard is there to look in; one line in the shop, where it
-    // must not stand between anyone and the list. The finishing screen names
-    // whatever nobody answered.
-    carryOver.length > 0 && h('details', { class: 'carry', open: (app.ui.checkOpen?.[phase] ?? planning) || null,
-      onToggle: (e) => { app.ui.checkOpen = { ...app.ui.checkOpen, [phase]: e.target.open }; } },
-      h('summary', {}, `Check ${things(carryOver.length)} before you buy`),
-      h('p', { class: 'hint' }, 'You had these for a meal that has not been cooked. Are they still there?'),
-      h('ul', {}, carryOver.sort((a, b) => a.name.localeCompare(b.name)).map((l) => h('li', { dataset: { line: l.ingredientId } },
-        h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), sizeNote(app, l),
-          h('span', { class: 'for' }, h('b', {}, amount(l)), ' for ', mealsOf(app, l).join(', ')), tooManyNote(l)),
-        h('button', { 'aria-label': `Need ${l.name}`, onClick: () => onAction('addLine', l.ingredientId) }, 'Need it'),
-        h('button', { 'aria-label': `Have ${l.name} already`, onClick: () => onAction('dismiss', l.ingredientId) }, 'Have it'),
-      ))),
-    ),
-
     departments.map((d) => departmentView(d, view, hiding)),
 
     // Pantry items the household usually has in (when that option is on, in
@@ -292,13 +280,13 @@ export function listView(app, { onAction }) {
     ),
 
     // At the end, where the list runs out: not under a thumb all the way round.
-    app.can.canClose && h('button', { class: `wide ${remaining === 0 && carryOver.length === 0 ? 'primary' : ''}`, onClick: () => onAction('close') }, 'Finish shopping'),
+    app.can.canClose && h('button', { class: `wide ${remaining === 0 ? 'primary' : ''}`, onClick: () => onAction('close') }, 'Finish shopping'),
     app.can.canLock && visible.length > 0 && [
       h('button', { class: 'primary wide', onClick: () => onAction('lock') }, 'Start shopping'),
       h('p', { class: 'hint settle-note' }, 'Starts the shop on every phone, and locks the menu. Print the paper copies after this.'),
     ],
 
-    listPaper(view, departments, { carryOver, atHome: app.ui.atHomeOpen ? atHome : [], count: remaining }),
+    listPaper(view, departments, { atHome: app.ui.atHomeOpen ? atHome : [], count: remaining }),
   );
 }
 
@@ -381,7 +369,7 @@ function lineView(l, { app, onAction, who, letter, twice, done, shopping }) {
 
 const sayBoth = (names) => names.map((n) => (n === 'you' || n === 'another phone' ? n : personIn(n))).join(' and ').replace(/^./, (c) => c.toUpperCase());
 
-const mealsOf = (app, l) => [...new Set(l.sources.filter((s) => s.kind === 'recipe' || s.kind === 'carried')
+const mealsOf = (app, l) => [...new Set(l.sources.filter((s) => s.kind === 'recipe' || s.kind === 'missed')
   .map((s) => app.library.recipes.get(s.recipeId)?.name ?? s.recipeId))];
 
 /** "Kidney beans (tin) 420". Said, not corrected: only the recipe can say. */
@@ -410,6 +398,7 @@ function lineFor(app, l) {
   const parts = [
     rest.length > 0 && `${rest.length < meals.length ? 'Also for' : 'For'} ${rest.join(', ')}`,
     asked.length > 0 && !asked.some((s) => s.text) && 'From the Wait list',
+    l.sources.some((s) => s.kind === 'missed') && 'Missed last time',
     ...notes,
     meals.length > 0 && l.sources.some((s) => s.kind === 'staple') && 'Plus the usual amount',
   ].filter(Boolean);
@@ -421,7 +410,7 @@ function lineFor(app, l) {
  * One each, with room to say who is taking which section, a box for a tick or a
  * letter, and lines for what was forgotten.
  */
-function listPaper({ app, who, letter, done, shopping }, departments, { carryOver, atHome, count }) {
+function listPaper({ app, who, letter, done, shopping }, departments, { atHome, count }) {
   const now = new Date();
   const at = `${now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
   const row = (l) => h('li', {},
@@ -438,7 +427,6 @@ function listPaper({ app, who, letter, done, shopping }, departments, { carryOve
       departments.map((d) => h('div', {},
         heading(signOf(d)[1]),
         d.aisles.map((a) => [d.aisles.length > 1 && h('h3', {}, a.aisle), h('ul', {}, a.lines.map(row))]))),
-      carryOver.length > 0 && h('div', {}, h('h2', {}, 'Check at home first'), h('ul', {}, carryOver.map(row))),
       atHome.length > 0 && h('div', {}, h('h2', {}, 'At home already'), h('ul', {}, atHome.map(row))),
       h('div', {}, h('h2', {}, 'Also'), h('ul', {}, Array.from({ length: 5 }, () => h('li', { class: 'blank' }, h('span', { class: 'pen-box' }))))),
       h('p', { class: 'after' }, h('b', {}, 'If the phones let you down: '),
@@ -493,7 +481,9 @@ export function waitListView(app, { onAction }) {
           const ing = ingredients.get(item.ingredientId);
           const name = item.text ?? ing?.name ?? item.ingredientId;
           return h('li', {},
-            h('span', { class: 'grow' }, h('span', { class: 'name' }, name), item.note && h('span', { class: 'for' }, item.note)),
+            h('span', { class: 'grow' }, h('span', { class: 'name' }, name), item.note && h('span', { class: 'for' }, item.note),
+              item.needs && h('span', { class: 'for' }, 'Missed for ',
+                item.needs.map((n) => app.library.recipes.get(n.recipeId)?.name ?? n.recipeId).join(', '))),
             sectionChip(ing?.category),
             app.can.canRemoveWaitList && h('button', { class: 'icon', 'aria-label': `Remove ${name}`, title: `Remove ${name}`,
               onClick: () => onAction('removeWait', item.id), html: CROSS }));
@@ -533,6 +523,7 @@ export function recipesView(app, { onAction }) {
       h('h1', { class: 'recipe-name' }, r.name),
       h('p', { class: 'hint' },
         [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(history.get(r.id))].filter(Boolean).join('. '), '.'),
+      missingNote(app.missing(), r.id),
       r.sourceUrl && h('p', {}, h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener' }, 'See it on the website it came from')),
       // Cooking from the phone: the screen dimming mid-step was the complaint.
       // Remembered on this device (Setup has the same switch).
@@ -543,6 +534,7 @@ export function recipesView(app, { onAction }) {
     );
   }
 
+  const missing = app.missing();
   const results = (q) => {
     const all = [...recipes.values()]
       .filter((r) => (!q || r.name.toLowerCase().includes(q.toLowerCase())) && inCategory(r, app.ui.recipeCat))
@@ -552,7 +544,8 @@ export function recipesView(app, { onAction }) {
       h('ul', { class: 'picker' }, all.map((r) => h('li', {},
         h('button', { class: 'link grow', onClick: () => onAction('openRecipe', r.id) }, r.name,
           (r.slowCooker || history.has(r.id)) && h('span', { class: 'since' },
-            [r.slowCooker && 'Slow cooker', history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. '))),
+            [r.slowCooker && 'Slow cooker', history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. ')),
+          missingNote(missing, r.id)),
       ))),
     ];
   };
@@ -575,6 +568,10 @@ export function recipesView(app, { onAction }) {
     }),
   );
 }
+
+/** "Missing: Leek" under a recipe that a shop came home without something for. */
+const missingNote = (missing, recipeId) => missing.has(recipeId)
+  && h('span', { class: 'flagged-text missing' }, `Missing: ${missing.get(recipeId).join(', ')}`);
 
 /** What is in a recipe and how it is made. */
 function recipeBody(app, r) {
@@ -607,6 +604,7 @@ function peekView(app, r, onAction) {
       app.can.canEditMenu && !onNext && h('button', { class: 'primary',
         onClick: () => { onAction('plan', r.id, r.servings); onAction('peek', null); } }, on ? 'Add again' : 'Add to menu'),
     ),
+    missingNote(app.missing(), r.id),
     onNext && h('p', { class: 'ok' }, 'On the menu'),
     onNext && app.can.canEditMenu && servingsChoice(app, sel, r.name, onAction),
     h('h1', { class: 'recipe-name' }, r.name),

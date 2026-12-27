@@ -1263,11 +1263,24 @@ and became the uncooked amount; one was not rice at all but risoni.
 - **Read, not rewritten.** Forty lines were in cups already and hold 250 g a cup,
   and the earlier app writes 250 whenever it saves one. `importLibrary` works
   rice out from the cups, so the list is right whichever app wrote the line.
-- **Three recipes said they fed more than they do** (0.11.1): the korma has chicken
-  for four and said eight. Their serves changed, and the rice with them.
+- **How many a recipe serves is what the recipe wiki says** (0.12.0). Three were
+  changed in 0.11.1 from what websites said. The wiki gives a number for one of them,
+  the salmon, and it went back to it. It gives none for the korma or the cashew chicken.
 - **More rice is offered, not assumed.** Nine more dishes served with rice have less
   than ¼ cup uncooked each. The recipes they came from give no amount. Rice cooked
   in the dish is left alone: its amount goes with the liquid.
+
+### The recipe wiki comes first (0.12.0, 27 Dec 2026)
+
+The household kept its recipes in a TiddlyWiki before this file existed, and most
+came from there. The corrections above were made without reading it, and eight lines
+were wrong: dried garlic and thyme taken for fresh, tinned mango for fruit, packets of
+microwave rice for uncooked. `core/wiki.js` puts them right, quoting the wiki for each.
+
+- **It holds what the cook uses, not what to buy.** "1 tablespoon lemon juice" is still
+  one lemon to buy, and that number is an estimate wherever the wiki has none.
+- **Where it and this file differ, somebody who knows the dish decides.** The wiki says
+  24 medium leeks for a gratin for 6; the household says 6.
 
 ## 13. Technology choices
 

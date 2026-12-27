@@ -8,6 +8,7 @@ import { findIngredient, useNote, parseMeasureQty, formatMeasureQty, measureToSh
 import { countFor, TOO_MANY } from './units.js';
 import { CORRECTIONS, SWAPS, TO_DECIDE } from './corrections.js';
 import { IN_CUPS, NOT_RICE, IN_METHOD, MORE, SERVES } from './rice.js';
+import { FROM_WIKI } from './wiki.js';
 
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 const isCounted = (source, name) => (findIngredient(source, name)?.shoppingUnit || 'qty') === 'qty' && !!findIngredient(source, name);
@@ -42,9 +43,27 @@ function holds(line, was, used) {
   return spoon && !line.displayUnit && !line.descriptor && qty === parseMeasureQty(used.replace(/ \S+$/, ''));
 }
 
+/** Is this the line wiki.js means, as it was or as the first correction left it? */
+function asWas(line, { was, used, left, cups, note }) {
+  const said = String(line.descriptor ?? '');
+  if (cups) return line.displayUnit ? line.displayUnit === 'cup' && line.displayQty === cups && said.startsWith(note) : parseMeasureQty(line.quantity) === was;
+  return holds(line, was, used) || (!line.displayUnit && parseMeasureQty(line.quantity) === left && said.startsWith(`use ${used}`));
+}
+
+/** A line as the wiki has it, keeping whatever else its note says. */
+function asWiki(line, { measure, said, ...to }, drop) {
+  const { descriptor, ...rest } = line;
+  const own = String(descriptor ?? '').replace(drop, '').replace(/^[,\s]+/, '');
+  const clean = { ...rest, descriptor: usedAs(said, own) };
+  if (!measure) return rewrite(clean, to);
+  const [qty, unit] = measure;
+  return { ...rewrite(clean, { ...to, quantity: 0 }), quantity: measureToShoppingQty(parseMeasureQty(qty), unit, to.name), displayQty: qty, displayUnit: unit };
+}
+
 /**
  * What correcting this file would do.
  *
+ *   wiki     corrected wrongly, or about to be: what the recipe wiki says (wiki.js)
  *   ready    on the agreed list, and still holding the amount it was listed with
  *   decide   on the list, for someone who knows the dish to settle
  *   found    wrong in the same way, but not on the list
@@ -58,7 +77,7 @@ function holds(line, was, used) {
 export function planCorrections(source) {
   const byId = new Map((source.recipes ?? []).map((r) => [r.id, r]));
   const seen = new Set();
-  const out = { ready: [], decide: [], found: [], reword: [], rice: [], serves: [], more: [], skipped: [], done: 0 };
+  const out = { wiki: [], ready: [], decide: [], found: [], reword: [], rice: [], serves: [], more: [], skipped: [], done: 0 };
   const entry = (r, i, to, more = {}) => {
     const line = r.ingredients[i];
     seen.add(line);
@@ -79,6 +98,13 @@ export function planCorrections(source) {
     if (other) seen.add(other);
     out.skipped.push({ id, recipe: r?.name ?? id, name,
       why: !r ? 'the recipe has gone' : other ? `it says ${measureOf(other) ?? other.quantity} now` : 'it is not in the recipe now' });
+  }
+  for (const w of FROM_WIKI) {
+    const r = byId.get(w.recipe);
+    const i = (r?.ingredients ?? []).findIndex((l) => same(l.ingredientName, w.name) && asWas(l, w));
+    if (i < 0) continue;
+    const l = r.ingredients[i];
+    out.wiki.push(entry(r, i, w.to, { was: measureOf(l) ?? l.quantity, drop: w.note ?? `use ${w.used}` }));
   }
   for (const { recipe, name, was, to, why } of TO_DECIDE) {
     const r = byId.get(recipe);
@@ -139,6 +165,7 @@ export const linesIn = (entries) => new Set(entries.map((e) => `${e.id}|${e.inde
 
 /** What a correction does, in words: "20 → 1, use 1 TBsp". */
 export function correctionText({ was, to }) {
+  if (to.measure) return `${was} → ${to.measure.join(' ')} of ${to.name}`;
   if (to.servings) return `serves ${was} → ${to.servings}${to.cups ? `, with ${to.cups} cup of rice` : ''}`;
   if (to.cups) return `${was} → ${to.cups} cup${to.note ? `, ${to.note}` : ''}`;
   if (to.note) return `note becomes “${to.note}”`;
@@ -148,7 +175,7 @@ export function correctionText({ was, to }) {
 }
 
 /**
- * Correct the file: everything `ready` or to `reword`, and those of the others chosen by key.
+ * Correct the file: everything from the `wiki`, `ready` or to `reword`, and those of the others chosen by key.
  * Worked out from the file as given, so what somebody changed a moment ago is
  * judged as it is now.
  */
@@ -156,11 +183,11 @@ export function applyCorrections(source, chosen = []) {
   const plan = planCorrections(source);
   const keys = new Set(chosen);
   // More rice after rice in cups: the same line can be in both.
-  const jobs = [...plan.ready, ...plan.reword, ...plan.rice, ...plan.serves, ...[...plan.decide, ...plan.found, ...plan.more].filter((e) => keys.has(e.key))];
+  const jobs = [...plan.wiki, ...plan.ready, ...plan.reword, ...plan.rice, ...plan.serves, ...[...plan.decide, ...plan.found, ...plan.more].filter((e) => keys.has(e.key))];
   if (!jobs.length) return { source, unchanged: true, changed: 0, skipped: plan.skipped };
   const next = structuredClone(source);
   const recipes = new Map(next.recipes.map((r) => [r.id, r]));
-  for (const { id, index, to } of jobs) {
+  for (const { id, index, to, drop } of jobs) {
     const lines = recipes.get(id).ingredients;
     if (to.servings) recipes.get(id).servings = to.servings;
     if (to.servings && !to.cups) continue;
@@ -172,7 +199,8 @@ export function applyCorrections(source, chosen = []) {
       const r = recipes.get(id);
       r.method = r.method.map((step) => step.replace(...IN_METHOD[id]));
     }
-    lines[index] = to.cups ? inCups(lines[index], to)
+    lines[index] = drop ? asWiki(lines[index], to, drop)
+      : to.cups ? inCups(lines[index], to)
       : to.said ? { ...rewrite({ ...lines[index], descriptor: usedAs(to.said, lines[index].descriptor) }, to) }
       : to.note ? { ...lines[index], descriptor: to.note }
       : to.quantity === undefined

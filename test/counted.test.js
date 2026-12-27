@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { importLibrary, recipeToDraft, applyDraft, settleRow, blankRow, findIngredient, parseMeasureQty, isHeading } from '../src/core/recipes-format.js';
 import { countFor, amountToBuy, looksTooMany } from '../src/core/units.js';
 import { CORRECTIONS, TO_DECIDE } from '../src/core/corrections.js';
+import { FROM_WIKI } from '../src/core/wiki.js';
 import { planCorrections, applyCorrections, linesToCount, setCounted } from '../src/core/counted.js';
 import { generate } from '../src/core/generate.js';
 import { draftFromImport } from '../src/core/web-import.js';
@@ -118,9 +119,13 @@ describe('choosing the ingredient for a line that has its measure already', () =
 
 describe('correcting the recipe file', () => {
   const plan = planCorrections(seed);
+  // Rice, serves and the wiki's have their own tests.
+  const AGREED = CORRECTIONS.length + FROM_WIKI.length + plan.rice.length + plan.serves.length;
+  const NEW_FOODS = ['Cardamom (seeds)', 'Garlic (dried)', 'Mango (tin)', 'Microwave rice (pack)', 'Thyme (dried)'];
 
   it('finds every amount on the agreed list, and nothing it cannot account for', () => {
-    expect(plan.ready).toHaveLength(117);
+    expect(plan.ready).toHaveLength(CORRECTIONS.length);
+    expect(plan.wiki).toHaveLength(FROM_WIKI.length);                // wiki.test.js
     expect(plan.decide).toHaveLength(TO_DECIDE.length);
     expect(plan.found).toEqual([]);
     expect(plan.skipped).toEqual([]);
@@ -138,18 +143,20 @@ describe('correcting the recipe file', () => {
 
   it('writes the number to buy with the measure beside it, and nothing else in the file moves', () => {
     const { source, changed } = applyCorrections(seed);
-    expect(changed).toBe(117 + plan.rice.length);                 // rice has its own tests
+    expect(changed).toBe(AGREED);
     expect(line(source, PENNE, LEMON)).toEqual({ ingredientName: LEMON, quantity: '1', unit: 'qty', descriptor: 'use 1 TBsp' });
     expect(line(source, 'nachos', 'Kidney beans (tin)')).toMatchObject({ quantity: '1', unit: 'qty', descriptor: 'use 420 g' });
     expect(line(source, 'pfeffernusse', 'Cloves (ground)')).toMatchObject({ quantity: 4, unit: 'g', displayQty: '¾', displayUnit: 'tsp' });
     // Everything not on the list, line for line.
-    const listed = new Set([...CORRECTIONS.map(([id, name]) => `${id}|${name}`), ...plan.rice.map((e) => `${e.id}|${e.name}`)]);
+    const listed = new Set([...CORRECTIONS.map(([id, name]) => `${id}|${name}`), ...[...plan.rice, ...plan.wiki].map((e) => `${e.id}|${e.name}`)]);
     for (const r of seed.recipes) {
       const after = recipe(source, r.id);
       if (r.id !== 'risotto-with-bacon-peas') expect({ ...after, servings: 0, ingredients: 0 }).toEqual({ ...r, servings: 0, ingredients: 0 });
       r.ingredients.forEach((l, i) => { if (!listed.has(`${r.id}|${l.ingredientName}`)) expect(after.ingredients[i]).toEqual(l); });
     }
-    expect({ ...source, recipes: 0 }).toEqual({ ...seed, recipes: 0 });
+    // And in the ingredient list, only the foods the wiki names.
+    expect({ ...source, recipes: 0, ingredients: source.ingredients.slice(0, seed.ingredients.length) }).toEqual({ ...seed, recipes: 0 });
+    expect(source.ingredients.slice(seed.ingredients.length).map((i) => i.name).sort()).toEqual(NEW_FOODS);
   });
 
   it('leaves nothing on any list asking for far too many, bar what is still to decide', () => {
@@ -160,14 +167,14 @@ describe('correcting the recipe file', () => {
     const events = recipes.map((r) => d.emit('menu.selection', { recipeId: r.id, present: true, servings: r.servings, plannedFor: 'shop-0001' }, 'draft'));
     const { lines, atHome } = generate({ recipes: map, ingredients }, { events, shopId: 'shop-0001' });
     const odd = [...lines, ...atHome].filter(looksTooMany).map((l) => l.name).sort();
-    expect(odd).toEqual(['Cardamom pods', 'Chillies', 'Fennel', 'Tomatoes']);
+    expect(odd).toEqual(['Chillies', 'Fennel', 'Tomatoes']);
   });
 
   it('done twice, does nothing the second time', () => {
     const { source } = applyCorrections(seed);
     const again = planCorrections(source);
     expect(again.ready).toEqual([]);
-    expect(again.done).toBe(117);
+    expect(again.done).toBe(CORRECTIONS.length);
     expect(applyCorrections(source)).toMatchObject({ unchanged: true, changed: 0 });
   });
 
@@ -188,7 +195,7 @@ describe('correcting the recipe file', () => {
       { ingredientName: 'Condensed milk', quantity: '1/2', descriptor: '1/2 cup' }, { ingredientName: 'Potatoes', quantity: 750, descriptor: '5 potatoes' },
       { ingredientName: 'Onion', quantity: 3, descriptor: 'Thinly sliced' }] });
     const p = planCorrections(src);
-    expect(p).toMatchObject({ ready: [], skipped: [], done: 117 });
+    expect(p).toMatchObject({ ready: [], skipped: [], done: CORRECTIONS.length });
     expect(p.reword.map((r) => r.to.note).sort()).toEqual(['use 1 TBsp', 'use 1/2 cup', 'use 420 g, drained']);
     const { source, changed } = applyCorrections(src);
     expect(changed).toBe(3);
@@ -210,7 +217,7 @@ describe('correcting the recipe file', () => {
     recipe(src, 'nachos').ingredients.find((l) => l.ingredientName === 'Kidney beans (tin)').quantity = 2;
     src.recipes = src.recipes.filter((r) => r.id !== 'hollandaise-sauce');
     const p = planCorrections(src);
-    expect(p.ready).toHaveLength(115);
+    expect(p.ready).toHaveLength(CORRECTIONS.length - 2);
     expect(p.skipped.map((s) => s.name).sort()).toEqual(['Kidney beans (tin)', LEMON].sort());
     expect(line(applyCorrections(src).source, 'nachos', 'Kidney beans (tin)').quantity).toBe(2);
   });
@@ -229,11 +236,12 @@ describe('correcting the recipe file', () => {
 
   it('settles the ones to decide as offered, adding dried thyme to the ingredient list once', () => {
     const { source, changed } = applyCorrections(seed, planCorrections(seed).decide.map((d) => d.key));
-    expect(changed).toBe(117 + plan.rice.length + TO_DECIDE.length);
+    expect(changed).toBe(AGREED + TO_DECIDE.length);
     expect(line(source, 'chai', 'Fennel (seeds)')).toMatchObject({ quantity: '200', unit: 'g' });
     expect(line(source, 'mrs-balls-chutney', 'Chillies')).toMatchObject({ quantity: '0', descriptor: 'use 75 g to make it hot' });
     expect(findIngredient(source, 'Thyme (dried)')).toMatchObject({ shoppingUnit: 'g', aisle: 'Spices', shoppingCategory: 'Pantry' });
-    expect(source.ingredients).toHaveLength(seed.ingredients.length + 1);
+    expect(source.ingredients).toHaveLength(seed.ingredients.length + NEW_FOODS.length);
+    expect(source.ingredients.filter((i) => i.name === 'Thyme (dried)')).toHaveLength(1);
     expect(planCorrections(source).decide).toEqual([]);
     // Off the shopping list, and still in the recipe with its note.
     const chutney = importLibrary(source).library.recipes.find((r) => r.id === 'mrs-balls-chutney');

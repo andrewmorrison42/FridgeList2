@@ -34,11 +34,9 @@ export const IN_CUPS = [
   ['caramel-tamarind-salmon', 'Rice: white', 320, '1 ⅔'],
   ['chicken-and-sundried-tomato-risotto', 'Rice: arborio', 400, '2'],
   ['pork-katsudon', 'Rice: sushi', 430, '2'],
-  // Weights of cooked rice from a packet, as the methods show: about a third as
-  // much uncooked.
+  // "450g steamed long grain white rice": a weight of cooked rice, so about a
+  // third as much uncooked.
   ['easy-cheesy-mushroom-arancini', 'Rice: white', 450, '¾', 'uncooked, so cook it first'],
-  ['south-indian-bowl', 'Rice: brown', 500, '¾', 'uncooked, so cook it first'],
-  ['cambodian-coconut-beef-curry', 'Rice: brown', 300, '½', 'uncooked, so cook it first'],
 ];
 
 /** Down as rice, but the method cooks risoni, which is pasta. */
@@ -67,13 +65,11 @@ export const MORE = [
 ];
 
 /**
- * Recipes saved as feeding more than they do, agreed 27 Dec 2026: [recipe id,
- * serves now, serves, cups of rice for that many, cups it may have had]. The
- * korma has the chicken for four and the cashew chicken's original serves eight.
- * The salmon's says eight, from 500 g, as one dish of several; here it is dinner.
+ * How many a recipe serves, put to what the recipe wiki says, agreed 27 Dec
+ * 2026: [recipe id, serves now, serves, cups of rice for that many, cups it may
+ * have had]. The salmon had been taken from eight to four that afternoon.
  */
 export const SERVES = [
-  ['slow-cooker-chicken-korma', 8, 4, '1 ½', ['1 ½']],
-  ['slow-cooker-sticky-cashew-nut-chicken', 12, 8, '2', ['1', '3']],
-  ['caramel-tamarind-salmon', 8, 4, '1', ['1 ⅔', '2']],
+  ['caramel-tamarind-salmon', 4, 8, '2', ['1']],
+  ['baked-chicken-and-sweet-corn-risotto', 4, 2, null, []],
 ];

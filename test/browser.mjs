@@ -61,7 +61,7 @@ function hands(page) {
     },
     async planMeal() {
       await this.tab('Plan');
-      await page.getByPlaceholder('Search recipes').fill(MEAL);
+      await page.getByLabel('Add a meal').fill(MEAL);
       await page.locator('.picker li', { hasText: MEAL }).first().getByRole('button', { name: /^Add/ }).tap();
     },
     async waitFor(item) {
@@ -83,8 +83,24 @@ const week = {
     await p.page.goto(HOME);
     await p.planning();
   },
-  'a meal and a Wait List item reach the shopping list': async () => {
+  'a new phone asks for the code, and can be used on its own': async () => {
+    await p.page.getByPlaceholder('Paste the code').fill('no idea');
+    await p.button('Connect').tap();
+    await p.sees('That is not the code');
+    await p.button('Use this phone on its own').tap();
+    await p.page.getByPlaceholder('Paste the code').waitFor({ state: 'detached' });
+  },
+  'how many a meal is for can be changed, and the list follows': async () => {
     await p.planMeal();
+    const leeks = () => p.page.evaluate(() => app.list().lines.find((l) => l.name === 'Leek').qty);
+    const before = await leeks();
+    const serves = p.page.getByLabel(`How many ${MEAL} is for`);
+    const was = Number(await serves.inputValue());
+    await serves.selectOption(String(was * 2));
+    await p.page.waitForFunction((n) => app.list().lines.find((l) => l.name === 'Leek').qty === n, before * 2);
+    await serves.selectOption(String(was));
+  },
+  'a meal and a Wait List item reach the shopping list': async () => {
     await p.waitFor('birthday candles');
     await p.button('Remove birthday candles').waitFor();
     await p.tab('List');
@@ -171,12 +187,14 @@ const week = {
     await p.page.locator('.dept li', { hasText: 'Leek' }).waitFor();
     const check = p.page.locator('.carry');
     const mushrooms = check.locator('li', { hasText: 'Mushrooms' });
-    await mushrooms.waitFor();                                           // open, while planning
+    assert.equal(await mushrooms.isVisible(), false);                    // straight after a shop, one line
+    await check.locator('summary').tap();
+    await mushrooms.waitFor();
     assert.equal(await p.page.locator('.dept li', { hasText: 'Mushrooms' }).count(), 0);
     await p.button('Start shopping').tap();
     await p.shopping();
     await check.waitFor();
-    assert.equal(await mushrooms.isVisible(), false);                    // one line, in the shop
+    assert.equal(await mushrooms.isVisible(), false);                    // and in the shop
     await p.page.evaluate(() => app.outstanding().forEach((l) => app.setDone(l.ingredientId, true)));
     await p.page.locator('.phase', { hasText: 'to check' }).waitFor();
     await p.button('Finish shopping').tap();

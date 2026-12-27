@@ -3,7 +3,7 @@
 
 import { h } from './dom.js';
 import { personIn } from '../core/initials.js';
-import { formatToBuy } from '../core/units.js';
+import { amountToBuy } from '../core/units.js';
 import { groupForDisplay } from '../core/generate.js';
 import { CATEGORIES } from '../core/recipes-format.js';
 import { pageSign, sectionChip } from './sign.js';
@@ -46,8 +46,6 @@ export function statusBar(app, { onAction }) {
         onClick: () => onAction('tab', 'settings'), html: SLIDERS }),
     ),
 
-    phase === 'open' && app.ui.tab === 'list' && roster(app),
-
     app.signInNeeded
       ? h('div', { class: 'refusal' },
           h('p', {}, 'Microsoft has signed this phone out, as it does about once a day. '
@@ -57,8 +55,12 @@ export function statusBar(app, { onAction }) {
   );
 }
 
-/** Who is shopping, and which letter is whose. */
-function roster(app) {
+/**
+ * Who is shopping, and which letter is whose. At the top of the list, not in
+ * the header: it is read once, and the space is for the list. A phone that has
+ * gone quiet is named in the header's warning.
+ */
+export function roster(app) {
   const here = app.roster.filter((r) => !r.isSelf || app.named);     // the list asks a phone with no name for one
   if (here.length === 0) return null;
   const { letter } = app.ticks();
@@ -113,12 +115,12 @@ export function closeReport(app) {
       ? unchecked.length === 0 && h('p', { class: 'ok' }, 'Everything on the list is ticked.')
       : h('div', {},
           h('p', { class: 'ok' }, outstanding.length === 1 ? 'Nobody has ticked this:' : `Nobody has ticked these ${outstanding.length}:`),
-          h('ul', {}, outstanding.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), sectionChip(l.category), h('span', { class: 'qty' }, formatToBuy(l.qty, l.unit))))),
+          h('ul', {}, outstanding.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), sectionChip(l.category), h('span', { class: 'qty' }, amountToBuy(l))))),
         ),
 
     unchecked.length > 0 && h('div', { class: 'unchecked' },
       h('p', { class: 'ok' }, `Nobody has said whether ${unchecked.length === 1 ? 'this is' : `these ${unchecked.length} are`} still at home:`),
-      h('ul', {}, unchecked.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), sectionChip(l.category), h('span', { class: 'qty' }, formatToBuy(l.qty, l.unit)))))),
+      h('ul', {}, unchecked.map((l) => h('li', {}, h('span', { class: 'name grow' }, l.name), sectionChip(l.category), h('span', { class: 'qty' }, amountToBuy(l)))))),
 
     // Informational only (FR-SYNC-4.2): nothing to decide, but worth a look
     // in the trolleys before the receipt.

@@ -1117,6 +1117,13 @@ one thing in a shop designed for that: the signs over the aisles.
   (`holdPlace`), and a finished section folds to its sign only when it is off
   the screen, or when the list is opened (`foldFinished`). A tap on a sign folds
   or opens it.
+- **A word for each stage of a meal.** Once its shop is finished a meal is
+  "Still to cook": that is most of the menu until the next shop, and nothing is
+  wrong with it. Only a meal left over twice is yellow (FR-MENU-5). Meals "For
+  the next shop" can still have their number of servings changed.
+- **A number says what it counts** where the name does not ("31 cloves"). A
+  number that must be grams, such as 420 tins, is flagged and not corrected: the
+  recipe is where to put that right.
 - **Light, unless a phone is told otherwise** in Setup (0.8.1, `look.js`). It
   used to follow the phone's own setting, which made it dark for people who had
   never asked for that here.

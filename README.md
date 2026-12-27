@@ -94,7 +94,9 @@ app, it already does); they share it with the others:
 **Then, on each device:**
 
 1. Open the app and tap the **Setup** button, top right
-2. Paste the same **Application (client) ID** — the same one on every device
+2. The first phone: paste the **Application (client) ID** into Setup. Every phone
+   after it: on a connected one, open Setup and tap **Copy the code for another
+   phone**, send it over, and paste it where the new phone asks for it
 3. Leave **Folder** as `/FridgeList` unless you want it elsewhere
 4. Tap **Connect to OneDrive** and sign in **as the person who uses this phone**
    — Microsoft asks which account; choose theirs

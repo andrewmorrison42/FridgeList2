@@ -7,7 +7,7 @@
 import { findIngredient, useNote, parseMeasureQty, formatMeasureQty, measureToShoppingQty, MEASURE_ML, SHOPPING_UNITS } from './recipes-format.js';
 import { countFor, TOO_MANY } from './units.js';
 import { CORRECTIONS, SWAPS, TO_DECIDE } from './corrections.js';
-import { IN_CUPS, NOT_RICE, IN_METHOD, MORE, SERVES } from './rice.js';
+import { IN_CUPS, NOT_RICE, IN_METHOD, SERVES } from './rice.js';
 import { FROM_WIKI } from './wiki.js';
 
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
@@ -70,14 +70,13 @@ function asWiki(line, { measure, said, ...to }, drop) {
  *   reword   right, with a note that does not say it is what to use
  *   rice     rice in grams, to be in cups (rice.js)
  *   serves   how many it feeds put right, and the rice with it
- *   more     little rice for the number served: more is offered
  *   skipped  on the list, but changed since: left alone
  *   done     how many of the list are right already
  */
 export function planCorrections(source) {
   const byId = new Map((source.recipes ?? []).map((r) => [r.id, r]));
   const seen = new Set();
-  const out = { wiki: [], ready: [], decide: [], found: [], reword: [], rice: [], serves: [], more: [], skipped: [], done: 0 };
+  const out = { wiki: [], ready: [], decide: [], found: [], reword: [], rice: [], serves: [], skipped: [], done: 0 };
   const entry = (r, i, to, more = {}) => {
     const line = r.ingredients[i];
     seen.add(line);
@@ -134,15 +133,6 @@ export function planCorrections(source) {
     const e = entry(r, i, { servings: to, ...(known && { cups }) }, { was: from, name: '' });
     out.serves.push({ ...e, key: `${e.key}|serves` });
   }
-  for (const [id, cups, better] of MORE) {
-    const listed = IN_CUPS.find(([x]) => x === id);
-    const [r, i] = riceIn(id, (l) => /^rice: /i.test(l.ingredientName)
-      && ((l.displayUnit === 'cup' && l.displayQty === cups) || (listed && grams(listed[1], listed[2])(l))));
-    if (i >= 0) {
-      const e = entry(r, i, { cups: better }, { was: `${cups} cup`, why: `Serves ${r.servings}, at ¼ cup uncooked each.` });
-      out.more.push({ ...e, key: `${e.key}|more` });
-    }
-  }
   for (const r of byId.values()) {
     (r.ingredients ?? []).forEach((l, i) => {
       if (seen.has(l) || !isCounted(source, l.ingredientName)) return;
@@ -160,7 +150,7 @@ export function planCorrections(source) {
   return out;
 }
 
-/** How many lines these touch: one can be put in cups and given more. */
+/** How many lines these touch: one recipe can change its rice and how many it serves. */
 export const linesIn = (entries) => new Set(entries.map((e) => `${e.id}|${e.index}`)).size;
 
 /** What a correction does, in words: "20 → 1, use 1 TBsp". */
@@ -182,8 +172,7 @@ export function correctionText({ was, to }) {
 export function applyCorrections(source, chosen = []) {
   const plan = planCorrections(source);
   const keys = new Set(chosen);
-  // More rice after rice in cups: the same line can be in both.
-  const jobs = [...plan.wiki, ...plan.ready, ...plan.reword, ...plan.rice, ...plan.serves, ...[...plan.decide, ...plan.found, ...plan.more].filter((e) => keys.has(e.key))];
+  const jobs = [...plan.wiki, ...plan.ready, ...plan.reword, ...plan.rice, ...plan.serves, ...[...plan.decide, ...plan.found].filter((e) => keys.has(e.key))];
   if (!jobs.length) return { source, unchanged: true, changed: 0, skipped: plan.skipped };
   const next = structuredClone(source);
   const recipes = new Map(next.recipes.map((r) => [r.id, r]));

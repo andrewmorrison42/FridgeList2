@@ -48,23 +48,6 @@ export const NOT_RICE = [
 export const IN_METHOD = { 'risotto-with-bacon-peas': ['300g risotto rice', '1 ½ cup risotto rice'] };
 
 /**
- * Served beside the dish, and less than ¼ cup uncooked each: [recipe id, cups
- * it has, cups at ¼ cup each]. Offered, not changed. The recipes these came
- * from give no amount, only "steamed rice, to serve".
- */
-export const MORE = [
-  ['sweet-potato-chickpea-spinach-curry', '½', '1 ½'],
-  ['fast-asian-fish', '½', '1'],
-  ['ginger-and-soy-pork-stirfry', '½', '1'],
-  ['steak-diane-stir-fry', '½', '1'],
-  ['prawn-curry', '½', '1'],
-  ['thai-chicken-mince', '1', '1 ½'],
-  ['slow-cooker-satay-pork', '1', '1 ½'],
-  ['chicken-adobo', '¾', '1'],
-  ['green-fish-curry', '¾', '1'],
-];
-
-/**
  * How many a recipe serves, put to what the recipe wiki says, agreed 27 Dec
  * 2026: [recipe id, serves now, serves, cups of rice for that many, cups it may
  * have had]. The salmon had been taken from eight to four that afternoon.

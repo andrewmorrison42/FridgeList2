@@ -362,6 +362,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .folders li { flex-wrap: wrap; }
 .corrections { margin: 18px 0; padding-top: 4px; border-top: 3px solid var(--ink); }
 .corrections li { display: block; font-size: 16px; line-height: 22px; padding: 8px 0; }
+.corrections li li { padding: 2px 0; border: 0; }
 .corrections .decide label { align-items: flex-start; font-weight: 600; }
 .corrections small, .counting small { display: block; font-size: 15px; line-height: 20px; font-weight: 400; }
 .counting li { display: block; border-color: currentcolor; }

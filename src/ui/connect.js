@@ -10,6 +10,7 @@ import { pageSign, sectionChip } from './sign.js';
 import { look } from './look.js';
 import { recipesPath } from './app.js';
 import { planCorrections, correctionText, linesIn } from '../core/counted.js';
+import { planAgreed } from '../core/agreed.js';
 import { staplesOf, featureOn, needsAttention, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
 
 export function connectView(app, { onAction }) {
@@ -161,7 +162,14 @@ function recipesSection(app, { onAction }) {
 }
 
 let planned = { from: null, plan: null };
-const planOf = (raw) => (planned.from === raw ? planned : (planned = { from: raw, plan: planCorrections(raw) })).plan;
+const planOf = (raw) => (planned.from === raw ? planned : (planned = { from: raw, plan: { ...planCorrections(raw), decided: planAgreed(raw).made } })).plan;
+
+/** [[recipe, what changes in it]], in the order of the alphabet. */
+function byRecipe(entries) {
+  const out = new Map();
+  for (const e of entries) out.set(e.id, [e.recipe, [...(out.get(e.id)?.[1] ?? []), e.text]]);
+  return [...out.values()].sort((a, b) => a[0].localeCompare(b[0]));
+}
 
 /**
  * Amounts in the recipe file that ask for far too many, and the button that
@@ -170,13 +178,13 @@ const planOf = (raw) => (planned.from === raw ? planned : (planned = { from: raw
  */
 function correctionsSection(app, { onAction }) {
   if (!app.recipes.raw || app.recipes.mode !== 'file') return null;
-  const { wiki, ready, reword, rice, serves, decide, found, more } = planOf(app.recipes.raw);
+  const { wiki, ready, reword, rice, serves, decide, found, decided } = planOf(app.recipes.raw);
   const agreed = [...wiki, ...ready, ...reword, ...rice, ...serves];
   const fix = app.ui.fix ?? (app.ui.fix = { chosen: new Set(), out: null, error: null, busy: false });
-  const asked = [...decide, ...found, ...more];
-  if (!agreed.length && !asked.length && !fix.out) return null;
+  const asked = [...decide, ...found];
+  if (!agreed.length && !asked.length && !decided.length && !fix.out) return null;
   const shopping = app.shop.phase === 'open';
-  const total = () => linesIn([...agreed, ...asked.filter((e) => fix.chosen.has(e.key))]);
+  const total = () => linesIn([...agreed, ...asked.filter((e) => fix.chosen.has(e.key))]) + decided.length;
   const label = () => (fix.busy ? 'Saving…' : total() === 0 ? 'Tick any that are right' : `Save a copy, then correct ${total()}`);
   const button = h('button', { class: 'primary', disabled: fix.busy || shopping || total() === 0, onClick: () => onAction('correct') }, label());
   const choice = (e) => h('li', {}, h('label', { class: 'check' },
@@ -188,7 +196,7 @@ function correctionsSection(app, { onAction }) {
 
   return h('div', { class: 'corrections' },
     fix.out && h('p', { class: 'ok', role: 'status' },
-      `${fix.out.changed} ${fix.out.changed === 1 ? 'line' : 'lines'} corrected. The recipe file as it was is saved in ${fix.out.where}.`),
+      `${fix.out.changed} ${fix.out.changed === 1 ? 'change' : 'changes'} made. The recipe file as it was is saved in ${fix.out.where}.`),
     fix.out?.skipped.length > 0 && h('div', {},
       h('p', { class: 'hint' }, `${fix.out.skipped.length} left alone, because they have changed since the list was made:`),
       h('ul', {}, fix.out.skipped.map((s) => h('li', {}, `${s.recipe}: ${s.name}, ${s.why}`)))),
@@ -203,15 +211,17 @@ function correctionsSection(app, { onAction }) {
         h('summary', {}, `See all ${agreed.length}`),
         h('ul', {}, agreed.map((e) => h('li', {}, `${e.recipe}: ${e.name} ${correctionText(e)}`)))),
     ],
-    asked.length > more.length && [
-      h('p', {}, h('strong', {}, `${asked.length - more.length} for you to decide.`), ' Tick any that are right. The rest stay as they are.'),
-      h('ul', { class: 'decide' }, [...decide, ...found].map(choice)),
+    decided.length > 0 && [
+      h('p', { class: 'hint' }, `${decided.length} changes the household decided on after comparing the recipes with the recipe wiki and the old database.`),
+      h('details', {},
+        h('summary', {}, `See all ${decided.length}, recipe by recipe`),
+        h('ul', {}, byRecipe(decided).map(([name, texts]) => h('li', {}, h('strong', {}, name), h('ul', {}, texts.map((t) => h('li', {}, t[0].toUpperCase() + t.slice(1)))))))),
     ],
-    more.length > 0 && [
-      h('p', {}, h('strong', {}, `More rice for ${more.length === 1 ? 'this one' : `these ${more.length}`}?`), ' There is less than ¼ cup uncooked each. Tick any to change.'),
-      h('ul', { class: 'decide' }, more.map(choice)),
+    asked.length > 0 && [
+      h('p', {}, h('strong', {}, `${asked.length} for you to decide.`), ' Tick any that are right. The rest stay as they are.'),
+      h('ul', { class: 'decide' }, asked.map(choice)),
     ],
-    (agreed.length > 0 || asked.length > 0) && [
+    (agreed.length > 0 || asked.length > 0 || decided.length > 0) && [
       h('p', { class: 'hint' }, shopping
         ? 'Someone is shopping. This can wait until the shop is finished, so the list does not change under them.'
         : 'This first saves a dated copy of the recipe file in a “backup” folder beside it. If that cannot be done, nothing is changed.'),

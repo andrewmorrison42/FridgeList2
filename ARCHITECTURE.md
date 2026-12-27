@@ -1266,9 +1266,9 @@ and became the uncooked amount; one was not rice at all but risoni.
 - **How many a recipe serves is what the recipe wiki says** (0.12.0). Three were
   changed in 0.11.1 from what websites said. The wiki gives a number for one of them,
   the salmon, and it went back to it. It gives none for the korma or the cashew chicken.
-- **More rice is offered, not assumed.** Nine more dishes served with rice have less
-  than ¼ cup uncooked each. The recipes they came from give no amount. Rice cooked
-  in the dish is left alone: its amount goes with the liquid.
+- **Rice to serve is the household's own amount.** The recipes it came from give none.
+  Setup offered more for the dishes under ¼ cup each until 0.13.0, when the household
+  said to leave them.
 
 ### The recipe wiki comes first (0.12.0, 27 Dec 2026)
 
@@ -1281,6 +1281,26 @@ microwave rice for uncooked. `core/wiki.js` puts them right, quoting the wiki fo
   one lemon to buy, and that number is an estimate wherever the wiki has none.
 - **Where it and this file differ, somebody who knows the dish decides.** The wiki says
   24 medium leeks for a gratin for 6; the household says 6.
+
+### What the household decided, line by line (0.13.0, 27 Dec 2026)
+
+Every recipe was then compared with the wiki and with the menu planning database the
+household shopped from until 2022, and the household went through what differed.
+`core/agreed-data.js` is its answers, about 330 of them, and `core/agreed.js` does them
+to the file from the same button in Setup, on top of the corrections above.
+
+- **A line changes only while it is exactly what was agreed about**, note and all. One
+  edited since is left alone and named afterwards.
+- **It is done once.** The file's settings say so (`agreed: ['2026-12-27']`). Without
+  that, taking an added food back out of a recipe would have it offered again.
+- **A food used twice has two lines**, each saying what it is for ("for the pastry",
+  "for the filling"). They add up on the shopping list.
+- **Cups are for the cook, weights for the shop.** A recipe keeps its cups. Where 250 g
+  a cup is far too heavy (grated cheese, leaves, cabbage), the line has a weight of its
+  own: the old database's, or what the cups weigh where that would leave the cook short.
+  The editor keeps that weight to the cup when the line is edited (`remeasured`).
+- **Fresh and ground coriander are different foods**, and each has its own line.
+- **A recipe to come back to says so in its notes**, starting "To revisit".
 
 ## 13. Technology choices
 

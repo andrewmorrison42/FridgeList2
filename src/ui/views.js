@@ -54,10 +54,6 @@ function categoryFilter(recipes, value, onChange) {
 }
 const inCategory = (r, cat) => !cat || (cat === '__slow' ? r.slowCooker : (r.category || 'Uncategorised') === cat);
 
-/** Say so when a list is cut short, so a missing recipe reads as "search for it". */
-const moreHint = (shown, total) => shown < total &&
-  h('p', { class: 'hint' }, `Showing ${shown} of ${total}. Search to find the rest.`);
-
 const things = (n) => `${n} thing${n === 1 ? '' : 's'}`;
 
 // -- Plan -------------------------------------------------------------------
@@ -124,7 +120,7 @@ export function planView(app, { onAction }) {
   const results = (q) => {
     if (!q.trim() && !app.ui.planCat) return null;
     const all = matching(q.trim());
-    return [picker(all.slice(0, 60), 'found'), all.length === 0 ? h('p', { class: 'empty' }, 'No recipe by that name.') : moreHint(60, all.length)];
+    return [picker(all, 'found'), all.length === 0 && h('p', { class: 'empty' }, 'No recipe by that name.')];
   };
   const book = [...recipes.values()].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -173,8 +169,7 @@ export function planView(app, { onAction }) {
     ],
 
     h('h2', {}, 'All the recipes'),
-    picker(book.slice(0, 60), 'all'),
-    moreHint(60, book.length),
+    picker(book, 'all'),
   );
 }
 
@@ -549,15 +544,13 @@ export function recipesView(app, { onAction }) {
     const all = [...recipes.values()]
       .filter((r) => (!q || r.name.toLowerCase().includes(q.toLowerCase())) && inCategory(r, app.ui.recipeCat))
       .sort((a, b) => a.name.localeCompare(b.name));
-    const matches = all.slice(0, 80);
     return [
       all.length === 0 && h('p', { class: 'empty' }, 'No recipes match.'),
-      h('ul', { class: 'picker' }, matches.map((r) => h('li', {},
+      h('ul', { class: 'picker' }, all.map((r) => h('li', {},
         h('button', { class: 'link grow', onClick: () => onAction('openRecipe', r.id) }, r.name,
           (r.slowCooker || history.has(r.id)) && h('span', { class: 'since' },
             [r.slowCooker && 'Slow cooker', history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. '))),
       ))),
-      moreHint(matches.length, all.length),
     ];
   };
 

@@ -24,7 +24,6 @@ describe('rice recipes in grams', () => {
     expect(line(done, 'butter-chicken', 'Rice: white')).toEqual({ ingredientName: 'Rice: white', quantity: 200, unit: 'g', displayQty: '1', displayUnit: 'cup' });
     for (const [id, name, was, cups, note] of IN_CUPS) {
       const l = line(done, id, name);
-      if (SERVES.some(([x]) => x === id)) continue;                   // below
       expect([id, l.displayQty, l.displayUnit]).toEqual([id, cups, 'cup']);
       if (!note) expect(Math.abs(l.quantity - was), id).toBeLessThanOrEqual(30);
       else expect([l.descriptor, l.quantity < was / 2]).toEqual([note, true]);
@@ -37,7 +36,8 @@ describe('rice recipes in grams', () => {
     expect(only.unchanged).toBe(true);
     for (const r of seed.recipes) {
       const after = recipe(done, r.id);
-      const serves = SERVES.find(([id]) => id === r.id)?.[2] ?? r.servings;
+      const move = SERVES.find(([id]) => id === r.id);
+      const serves = move?.[1] === r.servings ? move[2] : r.servings;
       expect({ ...after, ingredients: 0, method: 0 }).toEqual({ ...r, servings: serves, ingredients: 0, method: 0 });
       if (r.id !== 'risotto-with-bacon-peas') expect(after.method).toEqual(r.method);
       if (touched.has(r.id)) expect(after.ingredients).toHaveLength(r.ingredients.length);
@@ -99,35 +99,31 @@ describe('a cup of rice', () => {
   });
 });
 
-describe('recipes that say they feed more than they do', () => {
-  const has = (src, id) => [recipe(src, id).servings, line(src, id, 'Rice: white').displayQty, line(src, id, 'Rice: white').quantity];
-  const WANT = { 'slow-cooker-chicken-korma': [4, '1 ½', 300], 'slow-cooker-sticky-cashew-nut-chicken': [8, '2', 400], 'caramel-tamarind-salmon': [4, '1', 200] };
+describe('how many a recipe serves, as the recipe wiki says', () => {
+  const has = (src, id, rice) => { const l = line(src, id, rice); return [recipe(src, id).servings, l.displayQty, l.quantity]; };
+  // As the household's file was on the evening of 27 Dec 2026.
+  const evening = structuredClone(done);
+  recipe(evening, 'caramel-tamarind-salmon').servings = 4;
+  Object.assign(line(evening, 'caramel-tamarind-salmon', 'Rice: white'), { displayQty: '1', quantity: 200 });
+  recipe(evening, 'baked-chicken-and-sweet-corn-risotto').servings = 4;
 
-  it('change to what they feed, with rice for that many', () => {
-    expect(plan.serves.map((e) => correctionText(e))).toEqual(['serves 8 → 4, with 1 ½ cup of rice', 'serves 12 → 8, with 2 cup of rice', 'serves 8 → 4, with 1 cup of rice']);
-    for (const [id, want] of Object.entries(WANT)) {
-      expect(has(done, id)).toEqual(want);
-      const others = (src) => recipe(src, id).ingredients.filter((l) => l.ingredientName !== 'Rice: white');
-      expect(others(done).map((l) => l.ingredientName)).toEqual(others(seed).map((l) => l.ingredientName));
-    }
-    expect(planCorrections(done).serves).toEqual([]);
+  it('puts the salmon back to eight, with rice for eight, and the risotto to two with its rice as it was', () => {
+    const p = planCorrections(evening);
+    expect(p.serves.map(correctionText)).toEqual(['serves 4 → 8, with 2 cup of rice', 'serves 4 → 2']);
+    const { source, changed } = applyCorrections(evening);
+    expect(changed).toBe(2);
+    expect(has(source, 'caramel-tamarind-salmon', 'Rice: white')).toEqual([8, '2', 400]);
+    expect(has(source, 'baked-chicken-and-sweet-corn-risotto', 'Rice: arborio')).toEqual(has(evening, 'baked-chicken-and-sweet-corn-risotto', 'Rice: arborio').with(0, 2));
+    expect(applyCorrections(source).unchanged).toBe(true);
   });
 
-  it('whether or not more rice was chosen for them before', () => {
-    // As the household's file is: the salmon given 2 cups for eight.
-    const src = structuredClone(done);
-    recipe(src, 'caramel-tamarind-salmon').servings = 8;
-    Object.assign(line(src, 'caramel-tamarind-salmon', 'Rice: white'), { displayQty: '2', quantity: 400 });
-    const { source, changed } = applyCorrections(src);
-    expect([changed, ...has(source, 'caramel-tamarind-salmon')]).toEqual([1, 4, '1', 200]);
-  });
-
-  it('leave rice somebody has set, and a number of serves somebody has changed', () => {
-    const src = structuredClone(seed);
-    Object.assign(line(src, 'caramel-tamarind-salmon', 'Rice: white'), { displayQty: '1 ½', displayUnit: 'cup', quantity: 300 });
-    recipe(src, 'slow-cooker-chicken-korma').servings = 6;
+  it('leaves rice somebody has set, and the two the wiki gives no number for', () => {
+    const src = structuredClone(evening);
+    Object.assign(line(src, 'caramel-tamarind-salmon', 'Rice: white'), { displayQty: '1 ½', quantity: 300 });
+    recipe(src, 'slow-cooker-chicken-korma').servings = 4;
+    recipe(src, 'slow-cooker-sticky-cashew-nut-chicken').servings = 8;
     const { source } = applyCorrections(src);
-    expect(has(source, 'caramel-tamarind-salmon')).toEqual([4, '1 ½', 300]);
-    expect(recipe(source, 'slow-cooker-chicken-korma').servings).toBe(6);
+    expect(has(source, 'caramel-tamarind-salmon', 'Rice: white')).toEqual([8, '1 ½', 300]);
+    expect([recipe(source, 'slow-cooker-chicken-korma').servings, recipe(source, 'slow-cooker-sticky-cashew-nut-chicken').servings]).toEqual([4, 8]);
   });
 });

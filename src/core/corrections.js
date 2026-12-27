@@ -1,6 +1,6 @@
 // The amounts to correct, as listed and agreed on 27 Dec 2026 in "Fridge List
 // recipes that ask for far too many". core/counted.js applies them, once, from
-// Setup.
+// Setup. Those the recipe wiki showed to be wrong are in wiki.js instead.
 //
 // Each is a food bought by number whose line held something else: the
 // millilitres in a cup or spoon ("1 TBsp" of lemon as 20 lemons), or the grams
@@ -33,7 +33,6 @@ export const CORRECTIONS = [
   ['fish-laksa', 'Garlic', 20, '1 TBsp', 4],
   ['ginger-fried-chicken', 'Garlic', 5, '1 tsp', 1],
   ['pasta-with-peanut-sauce', 'Garlic', 20, '1 TBsp', 4],
-  ['slow-cooked-beef-in-beer', 'Garlic', 15, '3 tsp', 3],
   ['slow-roasted-mediterreanean-lamb', 'Garlic', 20, '1 TBsp', 4],
   ['sweet-and-sour-chicken', 'Garlic', 3, '½ tsp', 1],
   ['chicken-asparagus-penne', 'Thyme', 20, '1 TBsp', 1],
@@ -43,7 +42,6 @@ export const CORRECTIONS = [
   ['lemon-thyme-vegetables', 'Thyme', 20, '1 TBsp', 1],
   ['plum-rosemary-lamb-shanks', 'Thyme', 20, '1 TBsp', 1],
   ['roast-chicken-with-leek-sage-gravy', 'Thyme', 40, '2 TBsp', 1],
-  ['slow-cooked-beef-in-beer', 'Thyme', 15, '3 tsp', 1],
   ['tomato-relish', 'Thyme', 8, '1 ½ tsp', 1],
   ['cheesy-wonton-crisps', 'Rosemary', 10, '2 tsp', 1],
   ['ham-and-sweet-potato-frittata', 'Rosemary', 20, '1 TBsp', 1],
@@ -93,7 +91,6 @@ export const CORRECTIONS = [
   ['vegan-bean-burger', 'Butter beans (tin)', 400, '400 g', 1],
   ['baked-lemon-cheesecake', 'Malt biscuits (pack)', 250, '250 g', 1],
   ['jelly-cheesecake-slice', 'Malt biscuits (pack)', 125, '125 g', 1],
-  ['no-bake-honey-ginger-jumble-slice', 'Malt biscuits (pack)', 400, '400 g', 2],
   ['easy-slow-cooker-chicken-tacos', 'Black Beans (can)', 420, '420 g', 1],
   ['one-pan-beef-and-maple-sweet-potato-hash', 'Black Beans (can)', 400, '400 g', 1],
   ['loaded-cajun-beef', 'Corn kernels (tin)', 125, '125 g', 1],
@@ -126,10 +123,8 @@ export const CORRECTIONS = [
   ['sweet-and-sour-vegetables-with-cashews', 'Bok choi (bunch)', 115, '115 g', 1],
   ['leek-soup', 'Leek', 500, '500 g', 2],
   ['moroccan-chicken-wrap', 'Lettuce', 120, '120 g', 1],
-  ['mango-ice-cream', 'Mango', 800, '800 g', 3],
   ['sticky-pineapple-cake', 'Pineapple (fresh)', 280, '280 g', 1],
   ['mince-beef-wellington', 'Puff pastry', 500, '500 g', 3],
-  ['pasta-salad', 'Tomatoes', 125, '125 g', 1],
 ];
 
 /** What a line is measured in, when it should name another ingredient. */
@@ -141,18 +136,16 @@ export const SWAPS = { Cloves: 'Cloves (ground)' };
  */
 export const TO_DECIDE = [
   { recipe: 'chai', name: 'Fennel', was: 200, to: { name: 'Fennel (seeds)', quantity: 200, unit: 'g' },
-    why: 'A spice mix by weight, so probably seeds, not 200 bulbs.' },
-  { recipe: 'chai', name: 'Cardamom pods', was: 150, to: { quantity: 1, used: '150 g' },
-    why: 'The same mix, so probably 150 g of pods.' },
+    why: 'The recipe wiki says 200 g of fennel seeds.' },
   { recipe: 'creole-seasoning', name: 'Thyme', was: 10,
     to: { name: 'Thyme (dried)', quantity: 10, unit: 'g', category: 'Pantry', aisle: 'Spices' },
     why: 'A dry mix by weight, so probably dried thyme.' },
   { recipe: 'leek-gratin', name: 'Leek', was: 24, to: { quantity: 6 },
-    why: 'Serves 6, with the leeks cooked whole. Right as it is if they are baby leeks.' },
+    why: 'The recipe wiki says 24 medium leeks, which is too many for 6. One each.' },
   { recipe: 'mrs-balls-chutney', name: 'Chillies', was: 75, to: { quantity: 0, used: '75 g to make it hot' },
     why: 'The method makes them optional, so they would stay off the list.' },
   { recipe: 'pasta-puttanesca', name: 'Anchovies', was: 45, to: { quantity: 1, used: '45 g' },
-    why: 'Probably one 45 g jar or tin.' },
+    why: 'The recipe wiki says 45 g of fillets: one small jar or tin.' },
   { recipe: 'tomato-relish', name: 'Tomatoes', was: 400, to: { name: 'Cherry tomatoes', quantity: 400, unit: 'g' },
     why: 'The method asks for 400 g of cherry tomatoes.' },
 ];

@@ -1016,6 +1016,12 @@ up, grams and millilitres to the next 10, kilograms and litres from 1000. Thyme
 and rosemary are bunches: recipes count them in sprigs, about 20 to a bunch, and
 nobody can buy a sprig.
 
+Meat, fish and tins bought by number also say what size, under the name (FR-LIST-8,
+`size.js`): "Needs a 1.25 kg piece". It is read from the recipe line's note and
+scaled with the servings, so 2 kg for eight is 1.25 kg for five. With more than one
+to buy it is the total ("840 g in all"), and with more than one meal each is given
+by name. A recipe that gives no size is not guessed at.
+
 ### 10.2 Printing
 
 The list and the menu each carry a paper version of themselves (`.on-paper`),
@@ -1467,6 +1473,7 @@ Deliberately minimal, and appropriate to the deployment:
 | FR-LIST-5 done state | §5.4 |
 | FR-LIST-6 grouping | §10.1 |
 | FR-LIST-7 Wait List fulfilled by purchase | §8.6, §14 P8 |
+| FR-LIST-8 size of meat and tins | §10.1, `core/size.js` |
 | FR-SHOP-1 add mid-shop | §8.5, §5.7 |
 | FR-SHOP-3 menu lock | §5.7, §5.9, §8.1, §8.5, §14 P6 |
 | FR-SHOP-4 explicit completion | §8.6 |

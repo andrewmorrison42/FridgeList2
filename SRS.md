@@ -270,6 +270,9 @@ A menu selection's status shall be one of: **Planned**, **Cooked**,
   alphabetically and not by insertion order, so that people covering
   different physical areas of a shop can each see a coherent subset.
   *(URS §4.2, §8, §9)*
+- **FR-LIST-8.** For meat, fish and tins bought by number, a line shall
+  show the size its recipes need, scaled to the servings planned, and
+  for which meal when there is more than one. *(FR-REC-6)*
 - **FR-LIST-7.** A shopping-list line that originated from a Wait List
   item and is **done** when the shop finishes shall fulfil that Wait List
   item, which is then removed from the Wait List. *(New in v0.3.

@@ -7,6 +7,7 @@
 import { h } from './dom.js';
 import { groupForDisplay } from '../core/generate.js';
 import { amountToBuy, looksTooMany } from '../core/units.js';
+import { sizeText, saysWhose } from '../core/size.js';
 import { lastHad } from '../core/library.js';
 import { personIn } from '../core/initials.js';
 import { CATEGORIES, formatMeasureQty } from '../core/recipes-format.js';
@@ -256,7 +257,7 @@ export function listView(app, { onAction }) {
       h('summary', {}, `Check ${things(carryOver.length)} before you buy`),
       h('p', { class: 'hint' }, 'You had these for a meal that has not been cooked. Are they still there?'),
       h('ul', {}, carryOver.sort((a, b) => a.name.localeCompare(b.name)).map((l) => h('li', { dataset: { line: l.ingredientId } },
-        h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name),
+        h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), sizeNote(app, l),
           h('span', { class: 'for' }, h('b', {}, amount(l)), ' for ', mealsOf(app, l).join(', ')), tooManyNote(l)),
         h('button', { 'aria-label': `Need ${l.name}`, onClick: () => onAction('addLine', l.ingredientId) }, 'Need it'),
         h('button', { 'aria-label': `Have ${l.name} already`, onClick: () => onAction('dismiss', l.ingredientId) }, 'Have it'),
@@ -272,7 +273,7 @@ export function listView(app, { onAction }) {
       h('summary', {}, `At home already (${atHome.length})`),
       h('p', { class: 'hint' }, 'Things you usually have. Tap Need it for anything you are out of.'),
       h('ul', {}, atHome.map((l) => h('li', { dataset: { line: l.ingredientId } },
-        h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), lineFor(app, l), tooManyNote(l)),
+        h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), sizeNote(app, l), lineFor(app, l), tooManyNote(l)),
         h('span', { class: 'qty' }, amount(l)),
         app.can.canAddLines && h('button', { onClick: () => onAction('addLine', l.ingredientId) }, 'Need it'),
       ))),
@@ -344,6 +345,7 @@ function departmentView(d, view, hiding) {
 function lineView(l, { app, onAction, who, letter, twice, done, shopping }) {
   const text = h('span', { class: 'grow' },
     h('span', { class: 'name' }, l.name),
+    sizeNote(app, l),
     lineFor(app, l),
     // A preference note is shown only where it matters (FR-ING-3/4).
     l.preference && h('span', { class: 'pref' }, l.preference),
@@ -378,6 +380,12 @@ const mealsOf = (app, l) => [...new Set(l.sources.filter((s) => s.kind === 'reci
 /** "Kidney beans (tin) 420". Said, not corrected: only the recipe can say. */
 const tooManyNote = (l) => looksTooMany(l) && h('span', { class: 'flagged-text' }, 'This number looks too big');
 
+/** Which size of meat or tin to pick up: "Needs a 2 kg piece" (size.js). */
+const sizeNote = (app, l) => {
+  const text = sizeText(l, (id) => app.library.recipes.get(id)?.name ?? id);
+  return text && h('span', { class: 'pref size' }, text);
+};
+
 /** How much, or nothing for a line whose reason has gone. */
 const amount = (l) => (l.gone ? '' : amountToBuy(l));
 
@@ -390,8 +398,10 @@ function lineFor(app, l) {
   const meals = mealsOf(app, l);
   const asked = l.sources.filter((s) => s.kind === 'waitlist');
   const notes = asked.map((s) => s.note).filter(Boolean);
+  // A meal the size line has named already is not named again.
+  const rest = mealsOf(app, { sources: l.sources.filter((s) => !saysWhose(l, s)) });
   const parts = [
-    meals.length > 0 && `For ${meals.join(', ')}`,
+    rest.length > 0 && `${rest.length < meals.length ? 'Also for' : 'For'} ${rest.join(', ')}`,
     asked.length > 0 && !asked.some((s) => s.text) && 'From the Wait list',
     ...notes,
     meals.length > 0 && l.sources.some((s) => s.kind === 'staple') && 'Plus the usual amount',
@@ -409,7 +419,7 @@ function listPaper({ app, who, letter, done, shopping }, departments, { carryOve
   const at = `${now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, ${now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
   const row = (l) => h('li', {},
     h('span', { class: `pen-box ${(who.get(l.ingredientId) ?? []).length > 1 ? 'both' : ''}` }, done(l) && ((who.get(l.ingredientId) ?? []).map((n) => letter.get(n)).filter(Boolean).join('+') || '✓')),
-    h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), lineFor(app, l), l.preference && h('span', { class: 'pref' }, l.preference),
+    h('span', { class: 'grow' }, h('span', { class: 'name' }, l.name), sizeNote(app, l), lineFor(app, l), l.preference && h('span', { class: 'pref' }, l.preference),
       looksTooMany(l) && h('span', { class: 'pref' }, 'This number looks too big')),
     h('span', { class: 'qty' }, amount(l)));
   const heading = (name) => h('h2', {}, h('span', {}, name), h('span', { class: 'whose' }, 'Who'));

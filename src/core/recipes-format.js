@@ -279,6 +279,16 @@ export function unitChoices(source, name, row = null) {
   return { kind: 'fixed', unit: unit ?? '' };
 }
 
+// A note that opens with an amount a cook measures out: "1 TBsp", "420 g, drained".
+const MEASURED = /^[\d¼½¾⅓⅔⅛][\d\s.,/¼½¾⅓⅔⅛]*(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|grams?|g|kg|ml|l)\b/i;
+
+/**
+ * "1 TBsp" → "use 1 TBsp". Beside "1 Lemon" a bare measure reads as another
+ * amount to buy; this says which is which. For foods bought by number only: on
+ * one bought by weight the note runs the other way ("750 g Potatoes, 5 potatoes").
+ */
+export const useNote = (note) => (MEASURED.test(note) ? `use ${note}` : note);
+
 /**
  * Settle a row's unit to one its ingredient allows, keeping what it measured.
  *
@@ -303,7 +313,7 @@ export function settleRow(source, row) {
     const before = { qty: row.qty, unit: row.unit, descriptor: row.descriptor };
     const used = `${formatMeasureQty(num)} ${measure ?? row.unit}`;
     row.qty = String(countFor(row.name, measure ? { ml: num * MEASURE_ML[measure] } : row.unit === 'g' ? { g: num } : { ml: num }));
-    row.descriptor = [used, row.descriptor.trim()].filter(Boolean).join(', ');
+    row.descriptor = [`use ${used}`, row.descriptor.trim()].filter(Boolean).join(', ');
     row.taken = { before, after: { qty: row.qty, descriptor: row.descriptor } };
   }
   row.unit = choice.unit;
@@ -402,7 +412,11 @@ function rowToLine(source, row, newIngredients) {
     return { line };
   }
 
-  if (unitChoices(source, name, row).unit === 'qty') { row = { ...row }; settleRow(source, row); }
+  if (unitChoices(source, name, row).unit === 'qty') {
+    row = { ...row };
+    settleRow(source, row);
+    row.descriptor = useNote(row.descriptor.trim());
+  }
   const qtyText = row.qty.trim();
   const descriptor = row.descriptor.trim();
   const known = findIngredient(source, name) ?? newIngredients.find((i) => normName(i.name) === normName(name));

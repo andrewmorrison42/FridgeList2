@@ -5,7 +5,7 @@
 // Each is a food bought by number whose line held something else: the
 // millilitres in a cup or spoon ("1 TBsp" of lemon as 20 lemons), or the grams
 // in a tin. The line becomes the number to buy, and what the cook uses is said
-// beside it: 1 lemon, 1 TBsp.
+// beside it: 1 lemon, use 1 TBsp.
 //
 //   [recipe id, ingredient, the amount it held, what the cook uses, buy]
 
@@ -107,10 +107,10 @@ export const CORRECTIONS = [
   ['jelly-cheesecake-slice', 'Jelly Crystals', 85, '85 g', 1],
   ['weetbix-marshmallow-slice', 'Marshmallows', 250, '250 g', 1],
   ['cherry-bakewell-slice', 'cherries (tin)', 150, '150 g', 1],
-  ['bushman-s-corned-beef', 'Corned beef', 2000, '2 kg piece', 1],
-  ['corned-beef', 'Corned beef', 1500, '1.5 kg piece', 1],
+  ['bushman-s-corned-beef', 'Corned beef', 2000, 'a 2 kg piece', 1],
+  ['corned-beef', 'Corned beef', 1500, 'a 1.5 kg piece', 1],
   ['corned-beef-hash-cakes', 'Corned beef', 350, '350 g', 1],
-  ['corned-beef-in-ginger-beer', 'Corned beef', 1500, '1.5 kg piece', 1],
+  ['corned-beef-in-ginger-beer', 'Corned beef', 1500, 'a 1.5 kg piece', 1],
   ['chicken-casserole', 'Onion', 60, '60 g', 1],
   ['cream-of-onion-soup', 'Onion', 500, '500 g', 3],
   ['mrs-balls-chutney', 'Onion', 500, '500 g', 3],

@@ -161,7 +161,7 @@ while you cook (remembered per phone; also in Setup).
 
 For something bought by number, such as lemons, garlic or tins, the **amount is
 how many to buy** and what the cook measures goes in **How used**: 1 Lemon,
-"1 TBsp". Opening an older recipe, or importing one from a website, fills both in
+"use 1 TBsp". Type "1 TBsp" there and the "use" is added on saving. Opening an older recipe, or importing one from a website, fills both in
 and suggests the number.
 
 **Setup → Recipes** offers to correct the recipes that ask for far too many (20

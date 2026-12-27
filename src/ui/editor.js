@@ -167,7 +167,7 @@ export function editorView(app, { onAction }) {
       'Pick an ingredient already in the book to keep its aisle on the shopping list. ',
       'For a new one, say where it goes and how it is bought. ▲ ▼ move a line; moving it past a heading puts it in that section.'),
     h('p', { class: 'hint' },
-      'For something bought by number, the amount is how many to buy. What the cook measures goes in “How used”: 1 lemon, 1 TBsp.'),
+      'For something bought by number, the amount is how many to buy. What the cook measures goes in “How used”: 1 lemon, use 1 TBsp.'),
     h('datalist', { id: 'ingredient-names' },
       (raw?.ingredients ?? []).map((i) => h('option', { value: i.name }))),
 

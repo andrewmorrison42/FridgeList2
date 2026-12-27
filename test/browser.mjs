@@ -324,25 +324,25 @@ const sharing = {
     await dad.page.evaluate(() => { location.hash = 'settings'; });
     const fix = dad.page.locator('.corrections');
     await fix.getByRole('button', { name: 'Save a copy, then correct 117' }).tap();
-    await dad.sees('117 amounts corrected');
+    await dad.sees('117 lines corrected');
     const [, where] = (await fix.locator('.ok').innerText()).match(/saved in (.*\.json)\.$/);
     assert.equal(graph.read('dad', where), SEED);
     const line = () => JSON.parse(graph.read('dad', 'FridgeList/recipes-data.json')).recipes
       .find((r) => r.id === 'chicken-asparagus-penne').ingredients.find((l) => l.ingredientName === LEMON);
-    assert.deepEqual(line(), { ingredientName: LEMON, quantity: '1', unit: 'qty', descriptor: '1 TBsp' });
+    assert.deepEqual(line(), { ingredientName: LEMON, quantity: '1', unit: 'qty', descriptor: 'use 1 TBsp' });
     // The recipe page, the editor and the file now say the same thing.
     await dad.tab('Recipes');
     await dad.page.getByRole('searchbox').first().fill('Chicken Asparagus Penne');
     await dad.button('Chicken Asparagus Penne').tap();
     const shown = (await dad.page.locator('.amounts li', { hasText: LEMON }).innerText()).replace(/\s+/g, ' ');
-    assert.equal(shown, '1 Lemon (fresh), 1 TBsp');
+    assert.equal(shown, '1 Lemon (fresh), use 1 TBsp');
     await dad.button('Edit').tap();
     const rows = await dad.page.locator('.ing-item').evaluateAll((els) => els.map((e) =>
       ['.ing-name', '.ing-qty', '.ing-desc'].map((c) => e.querySelector(c).value)));
-    assert.deepEqual(rows.find(([name]) => name === LEMON), [LEMON, '1', '1 TBsp']);
+    assert.deepEqual(rows.find(([name]) => name === LEMON), [LEMON, '1', 'use 1 TBsp']);
     await dad.button('Save recipe').tap();
     await dad.button('Edit').waitFor();
-    assert.equal(line().descriptor, '1 TBsp');
+    assert.equal(line().descriptor, 'use 1 TBsp');
     await dad.context.close();
   },
   'a shop started on one phone opens on the other, and ticks cross over': async () => {

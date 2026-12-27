@@ -170,12 +170,13 @@ const planOf = (raw) => (planned.from === raw ? planned : (planned = { from: raw
  */
 function correctionsSection(app, { onAction }) {
   if (!app.recipes.raw || app.recipes.mode !== 'file') return null;
-  const { ready, decide, found } = planOf(app.recipes.raw);
+  const { ready, reword, decide, found } = planOf(app.recipes.raw);
+  const agreed = [...ready, ...reword];
   const fix = app.ui.fix ?? (app.ui.fix = { chosen: new Set(), out: null, error: null, busy: false });
   const asked = [...decide, ...found];
-  if (!ready.length && !asked.length && !fix.out) return null;
+  if (!agreed.length && !asked.length && !fix.out) return null;
   const shopping = app.shop.phase === 'open';
-  const total = () => ready.length + asked.filter((e) => fix.chosen.has(e.key)).length;
+  const total = () => agreed.length + asked.filter((e) => fix.chosen.has(e.key)).length;
   const label = () => (fix.busy ? 'Saving…' : total() === 0 ? 'Tick any that are right' : `Save a copy, then correct ${total()}`);
   const button = h('button', { class: 'primary', disabled: fix.busy || shopping || total() === 0, onClick: () => onAction('correct') }, label());
   const choice = (e) => h('li', {}, h('label', { class: 'check' },
@@ -187,22 +188,23 @@ function correctionsSection(app, { onAction }) {
 
   return h('div', { class: 'corrections' },
     fix.out && h('p', { class: 'ok', role: 'status' },
-      `${fix.out.changed} ${fix.out.changed === 1 ? 'amount' : 'amounts'} corrected. The recipe file as it was is saved in ${fix.out.where}.`),
+      `${fix.out.changed} ${fix.out.changed === 1 ? 'line' : 'lines'} corrected. The recipe file as it was is saved in ${fix.out.where}.`),
     fix.out?.skipped.length > 0 && h('div', {},
       h('p', { class: 'hint' }, `${fix.out.skipped.length} left alone, because they have changed since the list was made:`),
       h('ul', {}, fix.out.skipped.map((s) => h('li', {}, `${s.recipe}: ${s.name}, ${s.why}`)))),
     fix.error && h('p', { class: 'warn-text', role: 'alert' }, fix.error),
-    ready.length > 0 && [
-      h('p', { class: 'warn-text' }, `${ready.length} amounts in the recipes ask for far too many, such as 20 lemons where the recipe uses 1 TBsp.`),
+    ready.length > 0 && h('p', { class: 'warn-text' }, `${ready.length} amounts in the recipes ask for far too many, such as 20 lemons where the recipe uses 1 TBsp.`),
+    reword.length > 0 && h('p', { class: 'hint' }, `${reword.length} ${reword.length === 1 ? 'note gives' : 'notes give'} a measure without saying it is what to use: “1 TBsp” becomes “use 1 TBsp”.`),
+    agreed.length > 0 && [
       h('details', {},
-        h('summary', {}, `See all ${ready.length}`),
-        h('ul', {}, ready.map((e) => h('li', {}, `${e.recipe}: ${e.name} ${correctionText(e)}`)))),
+        h('summary', {}, `See all ${agreed.length}`),
+        h('ul', {}, agreed.map((e) => h('li', {}, `${e.recipe}: ${e.name} ${correctionText(e)}`)))),
     ],
     asked.length > 0 && [
       h('p', {}, h('strong', {}, `${asked.length} for you to decide.`), ' Tick any that are right. The rest stay as they are.'),
       h('ul', { class: 'decide' }, asked.map(choice)),
     ],
-    (ready.length > 0 || asked.length > 0) && [
+    (agreed.length > 0 || asked.length > 0) && [
       h('p', { class: 'hint' }, shopping
         ? 'Someone is shopping. This can wait until the shop is finished, so the list does not change under them.'
         : 'This first saves a dated copy of the recipe file in a “backup” folder beside it. If that cannot be done, nothing is changed.'),

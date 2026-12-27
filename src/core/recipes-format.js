@@ -8,7 +8,7 @@
 // shape src/core/library.js and generate.js expect; the edit functions change
 // one recipe and leave the rest of the file as it was.
 
-import { countFor } from './units.js';
+import { countFor, cupGrams } from './units.js';
 
 const FRACTIONS = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 
@@ -142,7 +142,11 @@ export function importLibrary(source, tripHistory = { trips: [] }, { now = Date.
       // wrote as "onion " still means Onion.
       const ing = byName.get(line.ingredientName) ?? byLowerName.get(normName(line.ingredientName));
       if (!ing) { report.referred.push({ kind: 'unknown-ingredient', recipe: raw.id, name: line.ingredientName }); continue; }
-      const quantity = parseQty(line.quantity);
+      let quantity = parseQty(line.quantity);
+      // Rice in cups holds 250 g a cup if the earlier app wrote it, and is 200.
+      if (quantity > 0 && MEASURE_ML[line.displayUnit] && cupGrams(ing.name) !== 250) {
+        quantity = measureToShoppingQty(parseMeasureQty(line.displayQty), line.displayUnit, ing.name) || quantity;
+      }
       if (quantity === null) {
         report.referred.push({ kind: 'unparseable-quantity', recipe: raw.id, name: line.ingredientName, raw: String(line.quantity) });
         continue;
@@ -250,7 +254,7 @@ export function formatMeasureQty(num) {
   return String(Math.round(num * 100) / 100);
 }
 
-export const measureToShoppingQty = (num, unit) => Math.round(num * MEASURE_ML[unit]);
+export const measureToShoppingQty = (num, unit, name = '') => Math.round((num * MEASURE_ML[unit] * cupGrams(name)) / 250);
 
 const kitchenMeasure = (u) => {
   const t = String(u ?? '').trim().toLowerCase();
@@ -433,7 +437,7 @@ function rowToLine(source, row, newIngredients) {
         : measure === 'tsp' ? 'whole numbers and ⅛ ¼ ½ ¾' : 'whole numbers and ½';
       return { error: `"${name}": "${qtyText}" isn't a valid amount in ${measure}. Allowed: ${allowed} (e.g. 1 ½).` };
     }
-    line = { ...base, ingredientName: known?.name ?? name, quantity: measureToShoppingQty(num, measure),
+    line = { ...base, ingredientName: known?.name ?? name, quantity: measureToShoppingQty(num, measure, known?.name ?? name),
       unit: shopUnit ?? 'mL', displayQty: formatMeasureQty(num), displayUnit: measure };
   } else {
     if (parseMeasureQty(qtyText) === null) {

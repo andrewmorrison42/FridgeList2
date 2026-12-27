@@ -323,8 +323,8 @@ const sharing = {
     await dad.planning();
     await dad.page.evaluate(() => { location.hash = 'settings'; });
     const fix = dad.page.locator('.corrections');
-    await fix.getByRole('button', { name: 'Save a copy, then correct 117' }).tap();
-    await dad.sees('117 lines corrected');
+    await fix.getByRole('button', { name: 'Save a copy, then correct 147' }).tap();
+    await dad.sees('147 lines corrected');
     const [, where] = (await fix.locator('.ok').innerText()).match(/saved in (.*\.json)\.$/);
     assert.equal(graph.read('dad', where), SEED);
     const line = () => JSON.parse(graph.read('dad', 'FridgeList/recipes-data.json')).recipes
@@ -343,6 +343,9 @@ const sharing = {
     await dad.button('Save recipe').tap();
     await dad.button('Edit').waitFor();
     assert.equal(line().descriptor, 'use 1 TBsp');
+    // Rice reads in cups, and the list asks for what a cup of rice weighs.
+    const rice = await dad.page.evaluate(() => { const r = app.library.recipes.get('butter-chicken'); return r.lines.find((l) => app.library.ingredients.get(l.ingredientId).name === 'Rice: white'); });
+    assert.deepEqual([rice.displayQty, rice.displayUnit, rice.quantity], ['1', 'cup', 200]);
     // A meat says what size to pick up, on the screen and on paper.
     await dad.page.evaluate(() => app.planRecipe('bushman-s-corned-beef', 5));
     await dad.tab('List');

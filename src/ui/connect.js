@@ -9,7 +9,7 @@ import { h } from './dom.js';
 import { pageSign, sectionChip } from './sign.js';
 import { look } from './look.js';
 import { recipesPath } from './app.js';
-import { planCorrections, correctionText } from '../core/counted.js';
+import { planCorrections, correctionText, linesIn } from '../core/counted.js';
 import { staplesOf, featureOn, needsAttention, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
 
 export function connectView(app, { onAction }) {
@@ -170,13 +170,13 @@ const planOf = (raw) => (planned.from === raw ? planned : (planned = { from: raw
  */
 function correctionsSection(app, { onAction }) {
   if (!app.recipes.raw || app.recipes.mode !== 'file') return null;
-  const { ready, reword, decide, found } = planOf(app.recipes.raw);
-  const agreed = [...ready, ...reword];
+  const { ready, reword, rice, decide, found, more } = planOf(app.recipes.raw);
+  const agreed = [...ready, ...reword, ...rice];
   const fix = app.ui.fix ?? (app.ui.fix = { chosen: new Set(), out: null, error: null, busy: false });
-  const asked = [...decide, ...found];
+  const asked = [...decide, ...found, ...more];
   if (!agreed.length && !asked.length && !fix.out) return null;
   const shopping = app.shop.phase === 'open';
-  const total = () => agreed.length + asked.filter((e) => fix.chosen.has(e.key)).length;
+  const total = () => linesIn([...agreed, ...asked.filter((e) => fix.chosen.has(e.key))]);
   const label = () => (fix.busy ? 'Saving…' : total() === 0 ? 'Tick any that are right' : `Save a copy, then correct ${total()}`);
   const button = h('button', { class: 'primary', disabled: fix.busy || shopping || total() === 0, onClick: () => onAction('correct') }, label());
   const choice = (e) => h('li', {}, h('label', { class: 'check' },
@@ -195,14 +195,19 @@ function correctionsSection(app, { onAction }) {
     fix.error && h('p', { class: 'warn-text', role: 'alert' }, fix.error),
     ready.length > 0 && h('p', { class: 'warn-text' }, `${ready.length} amounts in the recipes ask for far too many, such as 20 lemons where the recipe uses 1 TBsp.`),
     reword.length > 0 && h('p', { class: 'hint' }, `${reword.length} ${reword.length === 1 ? 'note gives' : 'notes give'} a measure without saying it is what to use: “1 TBsp” becomes “use 1 TBsp”.`),
+    rice.length > 0 && h('p', { class: 'hint' }, `${rice.length} rice amounts go from grams to cups, at 200 g of uncooked rice to a cup.`),
     agreed.length > 0 && [
       h('details', {},
         h('summary', {}, `See all ${agreed.length}`),
         h('ul', {}, agreed.map((e) => h('li', {}, `${e.recipe}: ${e.name} ${correctionText(e)}`)))),
     ],
-    asked.length > 0 && [
-      h('p', {}, h('strong', {}, `${asked.length} for you to decide.`), ' Tick any that are right. The rest stay as they are.'),
-      h('ul', { class: 'decide' }, asked.map(choice)),
+    asked.length > more.length && [
+      h('p', {}, h('strong', {}, `${asked.length - more.length} for you to decide.`), ' Tick any that are right. The rest stay as they are.'),
+      h('ul', { class: 'decide' }, [...decide, ...found].map(choice)),
+    ],
+    more.length > 0 && [
+      h('p', {}, h('strong', {}, `More rice for ${more.length === 1 ? 'this one' : `these ${more.length}`}?`), ' There is less than ¼ cup uncooked each. Tick any to change.'),
+      h('ul', { class: 'decide' }, more.map(choice)),
     ],
     (agreed.length > 0 || asked.length > 0) && [
       h('p', { class: 'hint' }, shopping

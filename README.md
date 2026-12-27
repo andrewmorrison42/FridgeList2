@@ -166,6 +166,9 @@ and suggests the number. For meat and tins, the shopping list shows the size fro
 that note under the item, worked out for the number of people: "Needs a 1.25 kg
 piece".
 
+Rice goes in cups, uncooked. A cup of rice counts as 200 g on the shopping list;
+other foods bought by weight use a rough 250 g.
+
 **Setup → Recipes** offers to correct the recipes that ask for far too many (20
 lemons where the recipe uses 1 TBsp). It first saves a dated copy of the recipe
 file in a `backup` folder beside it, and changes nothing if it cannot. Close the

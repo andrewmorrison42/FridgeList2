@@ -136,6 +136,9 @@ stable — do not renumber; deprecate instead.
   what to use ("use 1 TBsp"). The two shall
   never be read as each other, on any route by which a line is made or
   changed. *(FR-ING-1)*
+- **FR-REC-8.** Rice shall be given in cups, uncooked, and a cup of it
+  shall count as 200 g on the shopping list. Other foods bought by weight
+  keep the household's guide of 250 g to a cup.
 - **FR-REC-7.** Before the system changes many recipes at once, it shall
   save a dated copy of the recipe file and confirm that the copy is
   good. Without one, it shall change nothing.

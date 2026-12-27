@@ -72,6 +72,12 @@ export function planView(app, { onAction }) {
   const chosen = [...sels.values()].sort((a, b) => a.recipeId.localeCompare(b.recipeId));
   const meals = (n) => (n > 0 ? `${n} meal${n === 1 ? '' : 's'}` : null);
 
+  const nameOf = (sel) => recipes.get(sel.recipeId)?.name ?? sel.recipeId;
+  /** A chosen meal's name, which opens its recipe (if the book still has it). */
+  const title = (sel) => (recipes.has(sel.recipeId)
+    ? h('button', { class: 'link meal-name', onClick: () => onAction('peek', sel.recipeId) }, nameOf(sel))
+    : h('strong', {}, nameOf(sel)));
+
   // Locked while the shop is on, but still there to read: "what was the leek
   // for?" gets asked in the shop.
   if (!app.can.canEditMenu) {
@@ -79,7 +85,7 @@ export function planView(app, { onAction }) {
       pageSign("This week's menu", meals(chosen.length)),
       menuPaper(app, chosen),
       h('ul', { class: 'chosen' }, chosen.map((sel) => h('li', { class: `meal ${sel.status}` }, h('div', { class: 'grow' },
-        h('strong', {}, recipes.get(sel.recipeId)?.name ?? sel.recipeId),
+        title(sel),
         h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`))))),
       chosen.length > 0 && h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
       refusal(app, 'canEditMenu', onAction),
@@ -92,7 +98,6 @@ export function planView(app, { onAction }) {
   const toCook = chosen.filter((s) => weeksLeft(s, id) > 0);
   const next = chosen.filter((s) => weeksLeft(s, id) === 0);
 
-  const nameOf = (sel) => recipes.get(sel.recipeId)?.name ?? sel.recipeId;
   const remove = (sel) => h('button', { class: 'icon', 'aria-label': `Remove ${nameOf(sel)}`, title: `Remove ${nameOf(sel)}`,
     onClick: () => onAction('unplan', sel.recipeId), html: CROSS });
 
@@ -131,7 +136,7 @@ export function planView(app, { onAction }) {
       h('h2', {}, 'Still to cook'),
       h('ul', { class: 'chosen' }, toCook.map((sel) => h('li', { class: `meal ${sel.status}` },
         h('div', { class: 'grow' },
-          h('strong', {}, nameOf(sel)),
+          title(sel),
           h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`),
           // Carried twice, it must be resolved, not carried silently again (FR-MENU-5).
           sel.status !== COOKED && weeksLeft(sel, id) > 1 && h('span', { class: 'flagged-text' }, 'Left over twice. Cook it, remove it, or add it again'),
@@ -148,7 +153,7 @@ export function planView(app, { onAction }) {
       ? h('p', { class: 'empty' }, chosen.length === 0 ? 'Nothing planned yet. Search, or choose from all the recipes below.' : 'Nothing planned for it yet.')
       : h('ul', { class: 'chosen' }, next.map((sel) => h('li', { class: `meal ${sel.status}` },
           h('div', { class: 'grow' },
-            h('strong', {}, nameOf(sel)),
+            title(sel),
             sel.status === COOKED ? h('span', { class: 'for' }, 'Cooked') : servingsChoice(app, sel, nameOf(sel), onAction)),
           sel.status !== COOKED && h('button', { class: 'quiet', onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
           remove(sel),
@@ -602,7 +607,7 @@ function peekView(app, r, onAction) {
   const onNext = on && weeksLeft(sel, app.shop.id) === 0;
   return h('section', {},
     h('div', { class: 'actions' },
-      h('button', { onClick: () => onAction('peek', null) }, 'Back to planning'),
+      h('button', { onClick: () => onAction('peek', null) }, 'Back to the menu'),
       app.can.canEditMenu && !onNext && h('button', { class: 'primary',
         onClick: () => { onAction('plan', r.id, r.servings); onAction('peek', null); } }, on ? 'Add again' : 'Add to menu'),
     ),

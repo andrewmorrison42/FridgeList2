@@ -109,7 +109,10 @@ const week = {
     await p.page.screenshot({ path: process.env.SHOT ?? '/dev/null', type: 'png' }).catch(() => {});
     await p.page.locator('.picker li .link').first().tap();
     await p.sees('Ingredients');
-    await p.button('Back to planning').tap();
+    await p.button('Back to the menu').tap();
+    await p.page.locator('.chosen .meal-name').first().tap();
+    await p.sees('Ingredients');
+    await p.button('Back to the menu').tap();
     assert.equal(await p.page.getByLabel('Category').inputValue(), 'Meat (Red)');
     await p.page.getByLabel('Category').selectOption('');
   },

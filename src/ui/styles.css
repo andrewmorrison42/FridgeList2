@@ -299,7 +299,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 /* --- recipes ------------------------------------------------------------- */
 
 .picker .link {
-  min-height: 52px; padding: calc(6px + .1em) 0 6px; border: 0; text-align: left; font-size: 20px; line-height: 25px; font-weight: 600;
+  min-height: 52px; min-width: 0; white-space: normal; padding: calc(6px + .1em) 0 6px; border: 0; text-align: left; font-size: 20px; line-height: 25px; font-weight: 600;
 }
 .picker .link .since, .picker .link small { display: block; }
 .picker li { padding: 2px 0; }

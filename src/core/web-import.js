@@ -104,6 +104,27 @@ const STOPWORDS = new Set(('cup cups tsp tbsp tablespoon tablespoons teaspoon te
   + 'large small medium fresh ground extra plus more taste optional about approx can tin jar packet pkt bunch handful '
   + 'pinch clove cloves sprig sprigs stick sticks piece pieces halved quartered trimmed drained rinsed cut serve serving').split(' '));
 
+/** "eggs" → "egg", "tomatoes" → "tomato": enough to match either way round. */
+const singular = (w) => w.replace(/(oes)$/, 'o').replace(/([^s])s$/, '$1');
+
+/**
+ * Known ingredients matching what has been typed so far: every typed word must
+ * begin a word of the name. Names that start with the text come first. Nothing
+ * once the text is exactly a known name.
+ */
+export function matchNames(source, typed, max = 6) {
+  const words = (s) => String(s ?? '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const want = words(typed);
+  if (!want.length || findIngredient(source, typed)) return [];
+  const start = want.join(' ');
+  return (source.ingredients ?? [])
+    .map((i) => ({ name: i.name, has: words(i.name) }))
+    .filter(({ has }) => want.every((t) => has.some((n) => n.startsWith(t) || singular(n) === singular(t))))
+    .sort((a, b) => b.has.join(' ').startsWith(start) - a.has.join(' ').startsWith(start) || a.name.localeCompare(b.name))
+    .slice(0, max)
+    .map((x) => x.name);
+}
+
 /** The ingredient list's best matches for a website line, best first. As the earlier app scores them. */
 export function suggestIngredients(source, line, max = 3) {
   const toks = String(line ?? '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/)
@@ -115,7 +136,7 @@ export function suggestIngredients(source, line, max = 3) {
     if (!nToks.length) continue;
     let hit = 0;
     for (const nt of nToks) {
-      if (toks.some((t) => t === nt || (t.length > 3 && nt.length > 3 && (t.startsWith(nt) || nt.startsWith(t))))) hit++;
+      if (toks.some((t) => singular(t) === singular(nt) || (t.length > 3 && nt.length > 3 && (t.startsWith(nt) || nt.startsWith(t))))) hit++;
     }
     if (hit) scored.push({ name: ing.name, score: hit / nToks.length + hit * 0.1 });
   }

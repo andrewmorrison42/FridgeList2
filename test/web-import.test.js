@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseImportPaste, parseIngredientText, suggestIngredients, draftFromImport } from '../src/core/web-import.js';
+import { parseImportPaste, parseIngredientText, suggestIngredients, matchNames, draftFromImport } from '../src/core/web-import.js';
 import { applyDraft } from '../src/core/recipes-format.js';
 import { recipeToText, recipeToHtml } from '../src/core/recipe-text.js';
 
@@ -79,5 +79,18 @@ describe('copying a recipe out', () => {
     const html = recipeToHtml(seed, { ...pork, name: 'Fish & <chips>' });
     expect(html).toContain('<h2>Fish &amp; &lt;chips&gt;</h2>');
     expect(html).toContain('<ul>');
+  });
+});
+
+describe('matching a half-typed ingredient', () => {
+  const source = { ingredients: ['Eggplant', 'Eggs (whole)', 'Eggs (yolks)', 'Rice: white'].map((name) => ({ name })) };
+  it('offers every known name the text begins', () => {
+    expect(matchNames(source, 'Egg')).toEqual(['Eggplant', 'Eggs (whole)', 'Eggs (yolks)']);
+    expect(matchNames(source, 'egg wh')).toEqual(['Eggs (whole)']);
+    expect(matchNames(source, 'Eggplant')).toEqual([]);
+    expect(matchNames(source, '')).toEqual([]);
+  });
+  it('suggests eggs for a website line that says egg', () => {
+    expect(suggestIngredients(source, '1 egg white')).toContain('Eggs (whole)');
   });
 });

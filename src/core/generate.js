@@ -76,9 +76,12 @@ export function generate(library, { events, shopId, waitList = [], added = new S
     }
   }
 
-  // 3. Staples — automatic, never individually selected. FR-STA-1.
+  // 3. Staples — automatic, never individually selected. FR-STA-1. But only
+  // once there is a new shop to speak of: a meal chosen for it, or someone
+  // asking for the staples. Finishing a shop leaves the list without them.
+  const newShop = added.has(STAPLES) || sels.some((s) => weeksLeft(s, shopId) === 0);
   for (const ing of ingredients.values()) {
-    if (ing.isStaple) add(main, ing.id, ing.stapleQty ?? 1, { kind: 'staple' });
+    if (newShop && ing.isStaple) add(main, ing.id, ing.stapleQty ?? 1, { kind: 'staple' });
   }
 
   // 4. Open Wait List items. One that was missed for a recipe (it was not
@@ -116,6 +119,9 @@ export function generate(library, { events, shopId, waitList = [], added = new S
     problems,
   };
 }
+
+/** Said as a line added to a shop: put the staples on it. No ingredient has this id. */
+export const STAPLES = '*staples';
 
 /** The line id for a Wait List item typed in by hand: one line per wording. */
 export const freeTextId = (text) =>

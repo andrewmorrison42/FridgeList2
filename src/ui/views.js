@@ -261,6 +261,11 @@ export function listView(app, { onAction }) {
 
     departments.map((d) => departmentView(d, view, hiding)),
 
+    app.can.canAddLines && !shopping && app.staplesWaiting() && [
+      h('button', { class: 'wide', onClick: () => onAction('addStaples') }, 'Add the staples'),
+      h('p', { class: 'hint' }, 'For a new shop. They also go on when you choose a meal.'),
+    ],
+
     // Pantry items the household usually has in (when that option is on, in
     // Setup): kept off the buy list, one tap away from it.
     atHome.length > 0 && h('details', { class: 'athome', open: app.ui.atHomeOpen || null,

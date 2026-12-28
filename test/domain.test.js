@@ -195,9 +195,15 @@ describe('generation (FR-LIST-1/2, FR-MENU-7, §10)', () => {
     expect(lines.filter((l) => l.ingredientId === 'flour')).toHaveLength(1);
   });
 
+  it('puts staples on only once there is a new shop, or someone asks (FR-STA-1)', () => {
+    const ids = (added) => generate(library, { events: [], shopId: 'shop:genesis', added }).lines.map((l) => l.ingredientId);
+    expect(ids(new Set())).toEqual([]);
+    expect(ids(new Set(['*staples']))).toEqual(['milk']);
+  });
+
   it('a meal left over puts none of its ingredients on the next list by itself', () => {
     const out = generate(library, { events: leftOver(createDevice('c'), []), shopId: 'shop-0002' });
-    expect(out.lines.map((l) => l.ingredientId)).toEqual(['milk']);        // staple only
+    expect(out.lines).toEqual([]);
   });
 
   const missed = { id: 'miss-1', ingredientId: 'basil', needs: [{ recipeId: 'pesto', qty: 30 }] };

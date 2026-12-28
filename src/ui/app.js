@@ -11,8 +11,8 @@ import { doubleTicked, openWaitList } from '../core/merge.js';
 import { currentShop, nextShopId, permissions, explainRefusal, anyTicked } from '../core/shop.js';
 import { cookHistory } from '../core/library.js';
 import { initialsFor } from '../core/initials.js';
-import { selections, carryOverTransitions, COOKED } from '../core/carryover.js';
-import { generate, freeTextId } from '../core/generate.js';
+import { selections, carryOverTransitions, weeksLeft, COOKED } from '../core/carryover.js';
+import { generate, freeTextId, STAPLES } from '../core/generate.js';
 import { createDevice } from '../core/events.js';
 import { createMemoryStorage } from '../data/storage.js';
 import { createDrive, createOneDriveStorage, createOneDriveFiles } from '../data/onedrive.js';
@@ -201,6 +201,18 @@ export async function createApp({ storage } = {}) {
         for (const { recipeId } of item.needs) out.set(recipeId, [...(out.get(recipeId) ?? []), name]);
       }
       return out;
+    },
+
+    /** Are there staples that this shop has not been given yet? */
+    staplesWaiting() {
+      const { id } = currentShop(store.events);
+      return [...this.library.ingredients.values()].some((i) => i.isStaple)
+        && !store.get(`line:${id}:${STAPLES}:present`)
+        && ![...selections(store.events).values()].some((s) => !s.cooked && weeksLeft(s, id) === 0);
+    },
+
+    addStaples() {
+      return this.addLine(STAPLES);
     },
 
     // -- actions ------------------------------------------------------------

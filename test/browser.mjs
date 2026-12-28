@@ -176,6 +176,13 @@ const week = {
     // What was ticked is gone; what was missed for the meal waits instead.
     await p.sees(`Missed for ${MEAL}`);
     assert.equal(await p.page.locator('.waitlist li', { hasText: 'birthday candles' }).count(), 0);
+    // No staples until there is a new shop: a tap, or a meal chosen.
+    await p.tab('List');
+    const staples = () => p.page.evaluate(() => app.list().lines.filter((l) => l.sources.some((x) => x.kind === 'staple')).length);
+    assert.equal(await staples(), 0);
+    await p.button('Add the staples').tap();
+    await p.button('Add the staples').waitFor({ state: 'detached' });
+    assert.ok(await staples() > 0);
   },
   'a meal that has been cooked can be planned again': async () => {
     await p.tab('Plan');

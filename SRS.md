@@ -150,8 +150,9 @@ stable — do not renumber; deprecate instead.
 ### 5.3 Staples
 
 - **FR-STA-1.** An ingredient flagged as a staple shall be included in
-  every generated shopping list automatically, without being
-  individually selected by a user for that shop. *(URS §3, §4.2)*
+  a shop's list automatically, without being individually selected, once
+  a meal is chosen for that shop or a user asks for the staples. A list
+  just after a finished shop does not carry them. *(URS §3, §4.2)*
 - **FR-STA-2.** Staple status is a property of the ingredient, held
   separately from any recipe or Wait List membership; the system shall
   never conflate the three. *(URS §6, §9 — "selectionsSignature

@@ -15,6 +15,7 @@
 import { h } from './dom.js';
 import { pageSign } from './sign.js';
 import { unitChoices, settleRow, findIngredient, isHeading, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
+import { matchNames } from '../core/web-import.js';
 
 const unitLabel = (u) => (!u || u === 'qty' ? 'each' : u);
 const unitKey = (raw, row) => JSON.stringify(unitChoices(raw, row.name, row));
@@ -93,7 +94,18 @@ function lineItem(raw, row, i, onAction) {
   let alloc;
   const redrawAlloc = () => { const n = newIngredientBlock(raw, row, swapUnit, redrawAlloc); alloc.replaceWith(n); alloc = n; };
   alloc = newIngredientBlock(raw, row, swapUnit, redrawAlloc);
-  const swapAlloc = () => { if (alloc.dataset.alloc !== (isNew(raw, row) ? 'new' : 'known')) redrawAlloc(); };
+  // Redrawn while the ingredient is new, so the question names what is typed now.
+  const swapAlloc = () => { if (isNew(raw, row) || alloc.dataset.alloc === 'new') redrawAlloc(); };
+  // Known names matching what is being typed, to tap.
+  const matches = h('div', { class: 'chips matches', 'aria-label': 'Matching ingredients' });
+  const showMatches = () => matches.replaceChildren(...matchNames(raw, row.name).map((n) => h('button', {
+    type: 'button', class: 'chip', onClick: () => { name.value = n; typed(n); },
+  }, n)));
+  const typed = (value) => { row.name = value; swapUnit(); swapAlloc(); showMatches(); };
+  const name = h('input', {
+    type: 'text', class: 'ing-name', placeholder: 'Ingredient', value: row.name, 'aria-label': 'Ingredient',
+    autocomplete: 'off', autocorrect: 'off', onInput: (e) => typed(e.target.value), onFocus: showMatches,
+  });
 
   return h('div', { class: 'ing-item' },
     // From a website import: the line as the site wrote it, and the ingredient
@@ -107,15 +119,12 @@ function lineItem(raw, row, i, onAction) {
     // the next — so on a phone nothing wraps onto a third.
     h('div', { class: 'ing-row' },
       h('div', { class: 'ing-line' },
-        h('input', {
-          type: 'text', class: 'ing-name', list: 'ingredient-names', placeholder: 'Ingredient',
-          value: row.name, 'aria-label': 'Ingredient', autocomplete: 'off',
-          onInput: (e) => { row.name = e.target.value; swapUnit(); swapAlloc(); },
-        }),
+        name,
         moveButtons(i, onAction),
         h('button', { class: 'ghost', title: 'Remove this line', 'aria-label': 'Remove this line',
           onClick: () => onAction('draftRemoveRow', i) }, '✕'),
       ),
+      matches,
       h('div', { class: 'ing-line' },
         qty, unit, used,
       ),
@@ -168,8 +177,6 @@ export function editorView(app, { onAction }) {
       'For a new one, say where it goes and how it is bought. ▲ ▼ move a line; moving it past a heading puts it in that section.'),
     h('p', { class: 'hint' },
       'For something bought by number, the amount is how many to buy. What the cook measures goes in “How used”: 1 lemon, use 1 TBsp.'),
-    h('datalist', { id: 'ingredient-names' },
-      (raw?.ingredients ?? []).map((i) => h('option', { value: i.name }))),
 
     h('div', { class: 'ing-rows' }, d.rows.map((item, i) => (isHeading(item)
       ? headingItem(item, i, onAction)

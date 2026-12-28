@@ -339,6 +339,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 .web-line { margin: 4px 0; color: var(--quiet); font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .chip { min-height: 40px; padding-inline: 12px; font-size: 16px; font-weight: 600; }
+.chips.matches:empty { display: none; }
 .chip.on { background: var(--ink); color: var(--paper); }
 .new-ing { margin: 6px 0; padding: 10px 12px; border-radius: var(--corner); background: var(--caution); color: var(--on-caution); }
 .new-ing .hint { margin-top: 0; color: inherit; font-weight: 600; }

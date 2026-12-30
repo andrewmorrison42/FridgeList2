@@ -113,6 +113,9 @@ const week = {
     await p.button('Back to the menu').tap();
     await p.page.locator('.chosen .meal-name').first().tap();
     await p.sees('Ingredients');
+    // Edit from here, and come back here.
+    await p.button('Edit').tap();
+    await p.button('Cancel').tap();
     await p.button('Back to the menu').tap();
     assert.equal(await p.page.getByLabel('Category').inputValue(), 'Meat (Red)');
     await p.page.getByLabel('Category').selectOption('');

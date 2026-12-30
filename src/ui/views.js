@@ -247,6 +247,7 @@ export function listView(app, { onAction }) {
         ],
     shopping && roster(app),
     shopping && shopperCard(app, { onAction }),
+    shopping && keepAwake(app, onAction),
     shopping && visible.length > 0 && h('div', { class: 'tools' },
       ticked > 0 || app.ui.hideDone
         ? h('label', { class: 'check hide-done' },
@@ -530,11 +531,7 @@ export function recipesView(app, { onAction }) {
         [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(history.get(r.id))].filter(Boolean).join('. '), '.'),
       missingNote(app.missing(), r.id),
       r.sourceUrl && h('p', {}, h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener' }, 'See it on the website it came from')),
-      // Cooking from the phone: the screen dimming mid-step was the complaint.
-      // Remembered on this device (Setup has the same switch).
-      app.wake.supported && h('label', { class: 'keep-awake' },
-        h('input', { type: 'checkbox', checked: app.wake.wanted, onChange: (e) => onAction('keepAwake', e.target.checked) }),
-        'Keep the screen on while a recipe is open'),
+      keepAwake(app, onAction),
       recipeBody(app, r),
     );
   }
@@ -574,6 +571,14 @@ export function recipesView(app, { onAction }) {
   );
 }
 
+/**
+ * Cooking or shopping from the phone: the screen dimming was the complaint.
+ * One choice for both, remembered on this device (Setup has the same switch).
+ */
+const keepAwake = (app, onAction) => app.wake.supported && h('label', { class: 'keep-awake' },
+  h('input', { type: 'checkbox', checked: app.wake.wanted, onChange: (e) => onAction('keepAwake', e.target.checked) }),
+  'Keep the screen on');
+
 /** "Missing: Leek" under a recipe that a shop came home without something for. */
 const missingNote = (missing, recipeId) => missing.has(recipeId)
   && h('span', { class: 'flagged-text missing' }, `Missing: ${missing.get(recipeId).join(', ')}`);
@@ -608,6 +613,7 @@ function peekView(app, r, onAction) {
       h('button', { onClick: () => onAction('peek', null) }, 'Back to the menu'),
       app.can.canEditMenu && !onNext && h('button', { class: 'primary',
         onClick: () => { onAction('plan', r.id, r.servings); onAction('peek', null); } }, on ? 'Add again' : 'Add to menu'),
+      app.recipes.raw && h('button', { onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
     ),
     missingNote(app.missing(), r.id),
     onNext && h('p', { class: 'ok' }, 'On the menu'),
@@ -615,6 +621,7 @@ function peekView(app, r, onAction) {
     h('h1', { class: 'recipe-name' }, r.name),
     h('p', { class: 'hint' },
       [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(app.history.get(r.id))].filter(Boolean).join('. '), '.'),
+    keepAwake(app, onAction),
     recipeBody(app, r),
   );
 }

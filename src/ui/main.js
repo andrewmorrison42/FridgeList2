@@ -1,7 +1,7 @@
 // Mount point and router. Wires the store to the screen so that a merge always
 // reaches it — FR-SYNC-7, §11.1.
 
-import { editorView } from './editor.js';
+import { editorView, written, askBeforeLeaving } from './editor.js';
 import { createApp } from './app.js';
 import { takeTurn } from './turn.js';
 import { local } from '../data/persist.js';
@@ -62,10 +62,13 @@ const elsewhere = (useThisOne) => h('main', { class: 'failure' },
  * in, or to take over from another tab. Chiefly a half-written recipe.
  */
 const SCREEN = 'fridgelist.screen';
+let kept = false;                    // leaving on purpose, with the screen remembered
 function keepScreen({ tab, recipe, draft, importing }) {
+  kept = true;
   try { sessionStorage.setItem(SCREEN, JSON.stringify({ tab, recipe, importing, draft: draft && { ...draft, saving: false } })); } catch { /* private window */ }
 }
 function keptScreen() {
+  kept = false;
   try {
     const kept = JSON.parse(sessionStorage.getItem(SCREEN) ?? '{}');
     sessionStorage.removeItem(SCREEN);
@@ -172,16 +175,23 @@ export async function mount(root, { storage } = {}) {
   const onAction = async (action, ...args) => {
     switch (action) {
       case 'tab':
+        if (app.ui.draft) {
+          if (!await mayLeave()) {
+            if (location.hash.slice(1) !== app.ui.tab) history.replaceState(history.state, '', `#${app.ui.tab}`);
+            break;
+          }
+          app.ui.draft = null;
+        }
         // Leaving for another tab abandons the close confirmation. Otherwise
         // the confirmation shadows every screen and the only way out is to
         // answer it, which is not what tapping "Recipes" means.
         app.ui.confirmingClose = false;
         app.ui.backError = null;
         app.ui.flash = null;
-        if (app.ui.tab !== args[0]) { app.ui.scrollTo = 0; app.ui.folds = {}; app.ui.autoFold = null; }
+        if (app.ui.tab !== args[0]) { app.ui.scrollTo = 0; app.ui.search = ''; app.ui.folds = {}; app.ui.autoFold = null; }
         // A tab closes an open recipe. Its step in the history becomes the
         // tab's, so Back does not land on the recipe again.
-        if (app.ui.recipe && history.state?.recipe) history.replaceState(null, '', `#${args[0]}`);
+        if (history.state?.recipe || history.state?.edit) history.replaceState(null, '', `#${args[0]}`);
         else location.hash = args[0];
         app.ui.recipe = null; app.ui.tab = args[0];
         break;
@@ -195,8 +205,8 @@ export async function mount(root, { storage } = {}) {
         break;
       case 'plan':
         app.planRecipe(args[0], args[1]);
-        app.ui.search = '';                 // found, and now on the menu below
         break;
+      case 'moreIdeas':  app.ui.ideas = args[0]; break;
       case 'unplan':     app.unplanRecipe(args[0]); break;
       case 'cooked':     app.markCooked(args[0]); break;
       case 'addWait':    app.addWaitList(args[0]); app.ui.waitSearch = ''; break;
@@ -282,13 +292,13 @@ export async function mount(root, { storage } = {}) {
         break;
 
       // -- the recipe editor (editor.js) --
-      case 'editRecipe':  app.ui.draft = recipeToDraft(app.recipes.raw, args[0]); app.ui.scrollTo = 0; break;
+      case 'editRecipe':  openEditor(recipeToDraft(app.recipes.raw, args[0])); break;
       case 'newRecipe':
-        app.ui.draft = recipeToDraft(app.recipes.raw, null);
+        openEditor(recipeToDraft(app.recipes.raw, null));
         app.ui.draft.rows.push(blankRow(app.ui.draft));
-        app.ui.scrollTo = 0; app.ui.focus = '.editor .field input';
+        app.ui.focus = '.editor .field input';
         break;
-      case 'draftCancel': app.ui.draft = null; app.ui.scrollTo = 0; break;
+      case 'draftCancel': if (await mayLeave() === 'drop') closeEditor(); break;
       case 'draftAddRow':
         app.ui.draft.rows.push(blankRow(app.ui.draft));
         app.ui.focus = '.ing-rows > :last-child .ing-name';   // ready to type into
@@ -344,8 +354,7 @@ export async function mount(root, { storage } = {}) {
             + 'Fill in the rest, or go back and try the Grab Recipe bookmark.';
         }
         app.ui.importing = null;
-        app.ui.draft = draft;
-        app.ui.scrollTo = 0;
+        openEditor(draft, { unsaved: true });
         break;
       }
       case 'copyGrabCode':
@@ -412,7 +421,7 @@ export async function mount(root, { storage } = {}) {
         d.saving = false;
         if (out.conflict) d.conflict = true;
         else if (out.error) d.error = out.error;
-        else { app.ui.draft = null; showRecipe(out.recipeId); }
+        else { showRecipe(out.recipeId); app.ui.draft = null; }
         app.ui.scrollTo = 0;
         break;
       }
@@ -422,8 +431,8 @@ export async function mount(root, { storage } = {}) {
 
   /** Put a recipe over the tab that is showing, remembering the place under it. */
   function showRecipe(id) {
-    if (!app.ui.recipe) app.ui.under = window.scrollY;
-    if (history.state?.recipe) history.replaceState({ recipe: id }, '');
+    if (!app.ui.recipe && !app.ui.draft) app.ui.under = window.scrollY;
+    if (history.state?.recipe || history.state?.edit) history.replaceState({ recipe: id }, '');
     else history.pushState({ recipe: id }, '');
     app.ui.recipe = id;
     app.ui.flash = null;
@@ -432,6 +441,36 @@ export async function mount(root, { storage } = {}) {
   function hideRecipe() {
     app.ui.recipe = app.ui.flash = null;
     app.ui.scrollTo = app.ui.under ?? 0;
+  }
+
+  // The editor takes the place of the recipe under it in the history, or a step
+  // of its own when there is none. So Back from it is Cancel.
+  function openEditor(draft, { unsaved = false } = {}) {
+    if (!app.ui.recipe) app.ui.under = window.scrollY;
+    const state = { ...(app.ui.recipe && { recipe: app.ui.recipe }), edit: true };
+    if (history.state?.recipe) history.replaceState(state, ''); else history.pushState(state, '');
+    app.ui.draft = draft;
+    if (unsaved) draft.asOpened = '';
+    app.ui.scrollTo = 0;
+  }
+  function closeEditor() {
+    app.ui.draft = null;
+    app.ui.scrollTo = app.ui.recipe ? 0 : app.ui.under ?? 0;
+    if (!history.state?.edit) return;
+    if (app.ui.recipe) history.replaceState({ recipe: app.ui.recipe }, ''); else history.back();
+  }
+  const unsaved = () => !!app.ui.draft && app.ui.draft.asOpened !== undefined && written(app.ui.draft) !== app.ui.draft.asOpened;
+  /** Asks, if there is something to lose: 'drop' to leave it, 'saved' if it has been saved, or false to stay. */
+  let asking = false;
+  async function mayLeave() {
+    if (!unsaved()) return 'drop';
+    if (asking) return false;
+    asking = true;
+    const answer = await askBeforeLeaving(app.ui.draft.name);
+    asking = false;
+    if (answer !== 'save') return answer === 'drop' && 'drop';
+    await onAction('draftSave');
+    return !app.ui.draft && 'saved';           // refused: what is wrong is on the screen
   }
 
   /** A change to the shared settings or ingredient list. Returns whether it saved. */
@@ -481,12 +520,17 @@ export async function mount(root, { storage } = {}) {
       console.error(err);
       clear(root).append(failure(err, app));
     }
-    document.documentElement.style.setProperty('--head', `${root.querySelector('.status')?.offsetHeight ?? 0}px`);
+    // Reading or writing a recipe, the header scrolls away: the room is the recipe's.
+    const reading = !!root.querySelector('.recipe-bar');
+    root.classList.toggle('reading', reading);
+    document.documentElement.style.setProperty('--head', `${reading ? 0 : root.querySelector('.status')?.offsetHeight ?? 0}px`);
+    // Drawing settles the units, so what counts as written starts from here.
+    if (app.ui.draft && app.ui.draft.asOpened === undefined) app.ui.draft.asOpened = written(app.ui.draft);
     window.scrollTo(0, scroll);
     place?.();
     // A recipe on screen (being read or edited), or a shop under way.
     app.wake.apply(!!app.ui.recipe
-      || (app.ui.tab === 'recipes' && !!app.ui.draft)
+      || !!app.ui.draft
       || (app.ui.tab === 'list' && app.shop.phase === 'open'));
     if (app.ui.focus) {
       root.querySelector(app.ui.focus)?.focus();
@@ -536,7 +580,7 @@ export async function mount(root, { storage } = {}) {
   // more than a few seconds is treated as lifted.
   const busy = () => (fingers > 0 && Date.now() - downAt < 5000) || Date.now() < busyUntil;
   const background = () => {
-    if ((app.ui.draft && app.ui.tab === 'recipes') || typingIn() || busy()) { owed = true; return; }
+    if (app.ui.draft || typingIn() || busy()) { owed = true; return; }
     owed = false;
     render();
   };
@@ -562,12 +606,26 @@ export async function mount(root, { storage } = {}) {
 
   // The Back button, with a recipe open: close it. (The cross comes here too.)
   history.scrollRestoration = 'manual';
-  window.addEventListener('popstate', (e) => {
-    const id = e.state?.recipe ?? null;
+  window.addEventListener('popstate', async (e) => {
+    const to = e.state ?? {};
+    if (app.ui.draft && !to.edit) {
+      // Out of the editor. Back to the recipe if there is one under it, and
+      // nowhere at all until they have said what to do with what they wrote.
+      const { recipe } = app.ui;
+      const ask = unsaved();
+      if (recipe || ask) history.pushState({ ...(recipe && { recipe }), ...(ask && { edit: true }) }, '');
+      if (!ask) { app.ui.draft = null; app.ui.scrollTo = recipe ? 0 : app.ui.under ?? 0; } else if (await mayLeave() === 'drop') closeEditor();
+      render();
+      return;
+    }
+    if (to.edit && !app.ui.draft) history.replaceState(to.recipe ? { recipe: to.recipe } : null, '');
+    const id = to.recipe ?? null;
     if (id === (app.ui.recipe ?? null)) return;
     if (id) { app.ui.recipe = id; app.ui.scrollTo = 0; } else hideRecipe();
     render();
   });
+  // Closing the page, or going to another: the browser asks.
+  window.addEventListener('beforeunload', (e) => { if (!kept && unsaved()) e.preventDefault(); });
   // The Back button. Tapping a tab changes the address too, and is done already.
   window.addEventListener('hashchange', () => {
     const tab = location.hash.slice(1) || 'list';

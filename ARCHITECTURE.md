@@ -1117,6 +1117,9 @@ one thing in a shop designed for that: the signs over the aisles.
   Buttons, headings and links are black and white.
 - **Yellow means a decision, or something that may be wrong.** Nothing else is
   yellow, so it is worth looking at.
+- **At home it is the fridge, not the shop (0.17.0).** The menu, the recipes and
+  the editor have the enamel of a fridge door behind them, and the week's meals
+  are slips held by magnets. Nothing in the shop is that colour.
 - **What to get and how much are the largest things on a line.** What it is for
   comes second.
 - **What is finished loses its colour**, so the colour left is what is left.

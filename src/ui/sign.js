@@ -19,8 +19,16 @@ export function sectionChip(category) {
 }
 
 /** The sign at the top of a screen. */
-export const pageSign = (title, count = null) =>
-  h('h1', { class: 'sign page' }, h('span', {}, title), count !== null && h('span', { class: 'count' }, count));
+export const pageSign = (title, count = null, home = false) =>
+  h('h1', { class: `sign page ${home ? 'home' : ''}` }, h('span', {}, title), count !== null && h('span', { class: 'count' }, count));
+
+/**
+ * The magnet holding a meal on the fridge door: what kind of meal it is, in the
+ * colour of the part of the shop it mostly comes from.
+ */
+const MAGNET = { 'Meat (Red)': 'meat', 'Meat (White)': 'meat', Seafood: 'cold', Vegetable: 'produce', 'Side Dish': 'produce' };
+export const magnet = (category) =>
+  h('span', { class: `magnet ${MAGNET[category] ?? 'pantry'}`, title: category || null, 'aria-hidden': 'true' });
 
 /** The sign over a section of the list as grouped for display: its class, and its words. */
 export function signOf(d) {

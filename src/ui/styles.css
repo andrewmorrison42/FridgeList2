@@ -6,7 +6,10 @@
    3. What to get and how much are the largest things on the list. What a line
       is for comes second. Nothing else competes.
    4. Everything tappable is a fingertip high, for one hand on a trolley.
-   5. No words in capitals: signs are read by the shape of the word. */
+   5. No words in capitals: signs are read by the shape of the word.
+   6. At home it is the fridge, not the shop: its enamel is behind the menu and
+      the recipes, and the week's meals are slips held up by magnets. Nothing in
+      the shop is this colour. */
 
 @font-face {
   font-family: Overpass;
@@ -23,6 +26,8 @@
   --line: #d3d9dc;
   --edge: #7c868b;             /* boxes to type in */
   --plate: #e6eaec;            /* a sign with nothing left to do */
+  --enamel: #b9ddd3;           /* the fridge door */
+  --slip: #ffffff;
   --caution: #ffd84a;
   --on-caution: #14181b;
 
@@ -50,6 +55,7 @@
     color-scheme: only dark;
     --paper: #15191c; --ink: #f2f4f5; --quiet: #b0b9be; --got: #8f999e;
     --line: #343c41; --edge: #7c868b; --plate: #2a3136;
+    --enamel: #23433e; --slip: #15191c;
     --produce-ink: #6cc985; --meat-ink: #ff9d94; --cold-ink: #86bdf0;
     --pantry-ink: #e7ab5e; --toiletries-ink: #c8a8f0; --other-ink: #b6c1c7;
   }
@@ -97,6 +103,20 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 .sign .count { flex: none; font-size: 18px; line-height: 24px; font-weight: 600; }
 .sign.page { margin-bottom: 12px; color: var(--paper); }
+
+/* The fridge door, edge to edge. */
+.sign.home { background: var(--enamel); color: var(--ink); }
+.door { margin: 0 -16px; padding: 0 16px 16px; background: var(--enamel); }
+.door .sign { margin-bottom: 4px; }
+.door h2 { margin: 14px 0 6px; padding: 0; border: 0; font-size: 18px; line-height: 24px; font-weight: 700; }
+.door .empty { padding: 4px 0; color: var(--ink); }
+.door li { align-items: flex-start; gap: 10px; margin-bottom: 8px; padding: 4px 12px 8px; border: 0; border-radius: 2px; background: var(--slip); }
+.door li > button { align-self: center; }
+.door select.serves { margin-top: -10px; }
+.door .under { display: flex; align-items: center; gap: 18px; margin-top: -10px; }
+.door .under select.serves { margin-top: 0; }
+.door .under .quiet { min-height: 44px; padding-block: calc(6px + .42em) 4px; font-size: 16px; }
+.magnet { flex: none; width: 16px; height: 16px; margin-top: 15px; border-radius: 50%; background: var(--here); }
 
 .dept > .sign { position: sticky; top: var(--head); z-index: 3; padding: 0; }
 .dept > .sign > button {
@@ -170,13 +190,18 @@ p.warn-text, div.warn-text {
 
 /* --- buttons ------------------------------------------------------------- */
 
-/* The open recipe's buttons stay in reach, the cross always top right. */
+/* The name of the open recipe stays, with the cross always top right. */
 .recipe-bar {
-  position: sticky; top: var(--head); z-index: 4; background: var(--paper);
-  display: flex; align-items: flex-start; gap: 10px; margin: 0 -16px; padding: 0 16px;
+  position: sticky; top: var(--head); z-index: 4; background: var(--enamel);
+  display: flex; align-items: center; gap: 6px; margin: 0 -16px; padding: 6px 16px;
 }
-.recipe-bar .actions { flex: 1 1 auto; min-width: 0; }
-.close-recipe { flex: none; width: 48px; margin: 12px 0; padding: 0; display: grid; place-items: center; }
+.recipe-bar > button { flex: none; }
+.recipe-bar button.primary { padding-inline: 14px; }
+.recipe-bar .close-recipe { width: 48px; margin-right: -11px; padding: 0; border: 0; display: grid; place-items: center; }
+.reading .status { position: relative; }
+/* Under the phone's own clock, once the header has gone. */
+.recipe-bar::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: env(safe-area-inset-top); background: inherit; }
+.reading .recipe-bar { top: env(safe-area-inset-top); }
 button, .bookmarklet {
   min-height: var(--tap); padding: calc(6px + .18em) 16px 6px;
   font: inherit; font-size: 17px; line-height: 22px; font-weight: 700; text-align: center;
@@ -190,7 +215,7 @@ button.primary:active { background: var(--quiet); }
 .refusal button, .caution button { border-color: var(--on-caution); color: var(--on-caution); }
 .refusal button.primary, .caution button.primary { background: var(--on-caution); color: #fff; }
 button.ghost { border-color: transparent; padding-inline: 10px; }
-button.quiet { border-color: transparent; padding-inline: 4px; text-decoration: underline; text-underline-offset: 4px; font-weight: 600; }
+button.quiet { border-color: transparent; padding-inline: 4px; min-width: 44px; text-decoration: underline; text-underline-offset: 4px; font-weight: 600; }
 button:disabled { opacity: .45; cursor: default; }
 button.wide { display: block; width: 100%; min-height: 58px; font-size: 20px; margin: 28px 0 8px; }
 button.danger { margin-left: auto; border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
@@ -208,6 +233,8 @@ li {
 .name, li strong { display: block; font-size: 20px; line-height: 25px; font-weight: 600; padding-top: .1em; overflow-wrap: break-word; }
 .name::first-letter { text-transform: uppercase; }
 .for { display: block; font-size: 15px; line-height: 19px; font-weight: 500; color: var(--quiet); }
+/* On the screen; paper has room for all of it. */
+@media screen { .one-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
 .qty { flex: none; font-size: 23px; line-height: 28px; font-weight: 800; padding-top: .2em; white-space: nowrap; }
 
 li > button { flex: none; white-space: nowrap; }
@@ -231,7 +258,15 @@ li.done .name { color: var(--got); text-decoration: line-through; text-decoratio
 li.done .qty, li.done .for, li.done .size { color: var(--got); }
 .pref { display: block; font-size: 15px; line-height: 19px; font-weight: 700; }
 
-.tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 12px; }
+.shop-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.shop-bar .roster { margin: 0; }
+.fold { flex: none; }
+.fold::after {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 3px .25em 9px;
+  border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; transform: rotate(45deg);
+}
+.fold[aria-expanded="true"]::after { margin-bottom: 0; transform: rotate(225deg); }
+.shop-menu { padding: 0 0 4px; }
 .shopper, .notice { margin: 4px 0 14px; padding: 14px; border: 3px solid var(--ink); border-radius: var(--corner); }
 .shopper > :first-child, .notice > :first-child { margin-top: 0; }
 .notice { margin-top: 28px; }
@@ -264,6 +299,13 @@ details[open] > summary::before { transform: rotate(45deg); }
 .meal .since { display: block; }
 .meal.cooked strong { color: var(--got); text-decoration: line-through; text-decoration-thickness: 2px; }
 .since { font-size: 15px; line-height: 19px; font-weight: 500; color: var(--quiet); }
+button.wide.more { margin-top: 14px; font-size: 18px; min-height: 52px; }
+.add-meal { scroll-margin-top: var(--head); }
+/* What to do next, at the foot of the menu however long it is. */
+.plan-bar {
+  position: sticky; bottom: calc(58px + max(0px, env(safe-area-inset-bottom) - 8px)); z-index: 4;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px -16px 0; padding: 8px 16px; background: var(--paper); border-top: 1px solid var(--line);
+}
 .settle-note { margin-top: 0; text-align: center; }
 /* How many a meal is for: reads as words, opens the phone's own wheel. */
 select.serves {
@@ -314,16 +356,33 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
   display: block; width: 100%; min-height: var(--tap); padding: 6px 0; border: 0; text-align: left; white-space: normal; font-size: 20px; line-height: 25px; font-weight: 600;
 }
 .recipe-name { margin: 16px 0 2px; font-size: 30px; line-height: 34px; font-weight: 800; }
-/* Read from the bench: the amount is a column of its own. */
-.amounts li { align-items: baseline; gap: 14px; min-height: 0; padding: 9px 0 7px; font-size: 19px; line-height: 25px; }
-.amounts b { flex: 0 0 5.6em; font-weight: 800; }
-.amounts small { font-size: 17px; }
-.method { counter-reset: step; }
-.method li {
-  counter-increment: step; display: block; position: relative; min-height: 0; padding: 12px 0 12px 42px; border: 0;
-  font-size: 19px; line-height: 28px;
+.recipe-bar .recipe-name { flex: 1 1 auto; min-width: 0; margin: 0; padding-top: .2em; font-size: 24px; line-height: 27px; overflow-wrap: break-word; }
+.on-menu { display: flex; align-items: center; gap: 14px; margin: 4px 0; font-weight: 700; }
+.on-menu select.serves { margin: 0; }
+/* Read from the bench: the amount is a column of its own. The whole line is
+   tapped once it is out on the bench. */
+.cook li { display: block; min-height: 0; padding: 0; }
+.cook li > button {
+  display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; text-align: left; white-space: normal;
+  font-size: 19px; line-height: 25px; font-weight: 500;
 }
-.method li::before { content: counter(step); position: absolute; left: 0; font-size: 26px; font-weight: 800; }
+.cook li > button.line { display: flex; align-items: baseline; gap: 14px; min-height: 45px; padding: 11px 0 8px; }
+.cook .line b { flex: 0 0 5.6em; font-weight: 800; }
+.cook .line small { font-size: 17px; }
+.cook .line[aria-pressed="true"], .cook .line[aria-pressed="true"] small { color: var(--got); text-decoration: line-through; }
+.method { counter-reset: step; }
+.cook .method li { border: 0; }
+.cook .method button { position: relative; counter-increment: step; min-height: 48px; padding: 12px 8px 10px 46px; line-height: 28px; }
+.method button::before { content: counter(step); position: absolute; left: 4px; font-size: 26px; font-weight: 800; }
+.method button[aria-pressed="true"] { background: var(--enamel); border-radius: var(--corner); }
+.method button.past { color: var(--got); }
+/* The ingredients again, at the foot of the screen while the method is on it. */
+.at-hand {
+  position: sticky; bottom: calc(58px + max(0px, env(safe-area-inset-bottom) - 8px)); z-index: 3; margin: 12px -16px 0; padding: 0 16px;
+  background: var(--paper); border-top: 3px solid var(--ink);
+}
+.at-hand > summary { min-height: 48px; border: 0; }
+.at-hand > ul { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; }
 .steps { counter-reset: step; }
 .steps li { counter-increment: step; display: block; position: relative; min-height: 0; padding: 6px 0 6px 28px; border: 0; }
 .steps li::before { content: counter(step) '.'; position: absolute; left: 0; font-weight: 800; }
@@ -332,6 +391,14 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) bright
 
 .editor .field input[type="number"] { width: 7em; }
 .editor .actions:last-of-type { margin-top: 28px; }
+.field-row { display: flex; gap: 12px; }
+.field-row .field { margin-top: 0; }
+.editor .field-row input[type="number"] { width: 5em; }
+.help > summary { min-height: 48px; font-size: 17px; }
+.ask-leave { width: min(400px, calc(100vw - 32px)); padding: 20px; border: 3px solid var(--ink); border-radius: var(--corner); background: var(--paper); color: var(--ink); }
+.ask-leave::backdrop { background: rgb(20 24 27 / .55); }
+.ask-leave h2 { margin: 0; padding: 0; border: 0; }
+.ask-leave button { display: block; width: 100%; margin-top: 10px; }
 .flags { display: flex; gap: 28px; margin: 12px 0; }
 .flags label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
 .ing-rows { margin: 8px 0; }
@@ -408,7 +475,13 @@ nav button.on { color: var(--ink); font-weight: 800; box-shadow: inset 0 5px 0 v
   @page { size: A4; margin: 12mm 12mm 11mm; }
   :root { --paper: #fff; --ink: #000; --quiet: #333; --got: #444; --line: #999; color-scheme: light; }
   html, body { background: #fff; padding: 0; font-size: 12pt; line-height: 1.25; }
-  .recipe-bar, .status, nav, button, input, select, label.check, .keep-awake, .hint { display: none !important; }
+  .status, nav, button, input, select, label.check, .keep-awake, .hint { display: none !important; }
+  .recipe-bar { position: static; margin: 0; padding: 0; background: none; }
+  .at-hand { display: none; }
+  .cook li > button { display: block !important; min-height: 0; padding: 3pt 0; }
+  .cook li > button.line { display: flex !important; min-height: 0; padding: 3pt 0; }
+  .cook .method button { padding-left: 24pt; }
+  .cook button, .cook button small { color: #000 !important; background: none !important; text-decoration: none !important; }
   main { max-width: none; padding: 0; }
   section.has-paper > :not(.on-paper), main > .shopper { display: none !important; }
   .on-paper { display: block; }

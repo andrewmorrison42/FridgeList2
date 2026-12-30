@@ -13,7 +13,6 @@
 // a line past a heading moves it into that section.
 
 import { h } from './dom.js';
-import { pageSign } from './sign.js';
 import { unitChoices, settleRow, findIngredient, isHeading, CATEGORIES, aislesFor, SHOPPING_UNITS } from '../core/recipes-format.js';
 import { matchNames } from '../core/web-import.js';
 
@@ -141,7 +140,11 @@ export function editorView(app, { onAction }) {
   const tick = (key) => (e) => { d[key] = e.target.checked; };
 
   return h('section', { class: 'editor' },
-    pageSign(d.id ? 'Edit recipe' : d.origin === 'web' ? 'Check it over' : 'New recipe'),
+    h('div', { class: 'recipe-bar' },
+      h('h1', { class: 'recipe-name' }, d.id ? 'Edit recipe' : d.origin === 'web' ? 'Check it over' : 'New recipe'),
+      h('button', { class: 'quiet', disabled: d.saving, onClick: () => onAction('draftCancel') }, 'Cancel'),
+      h('button', { class: 'primary', disabled: d.saving, onClick: () => onAction('draftSave') }, d.saving ? 'Saving…' : 'Save recipe'),
+    ),
     d.origin === 'web' && h('p', { class: 'hint' },
       'Each line shows what the website said. Tap the matching ingredient (or type one), check the amount, then Save.'),
 
@@ -157,26 +160,23 @@ export function editorView(app, { onAction }) {
 
     h('label', { class: 'field' }, h('span', {}, 'Recipe name'),
       h('input', { type: 'text', value: d.name, onInput: set('name') })),
-    h('label', { class: 'field' }, h('span', {}, 'Category'),
-      h('input', { type: 'text', value: d.category, list: 'recipe-categories', placeholder: 'e.g. Vegetable, Dessert, Meat (Red)', onInput: set('category') })),
+    h('div', { class: 'field-row' },
+      h('label', { class: 'field grow' }, h('span', {}, 'Category'),
+        h('input', { type: 'text', value: d.category, list: 'recipe-categories', placeholder: 'e.g. Dessert', onInput: set('category') })),
+      h('label', { class: 'field' }, h('span', {}, 'Serves'),
+        h('input', { type: 'number', min: '1', inputmode: 'numeric', value: d.servings, onInput: set('servings') })),
+    ),
     h('datalist', { id: 'recipe-categories' },
       [...new Set((raw?.recipes ?? []).map((r) => r.category).filter(Boolean))].sort().map((c) => h('option', { value: c }))),
-    h('label', { class: 'field' }, h('span', {}, 'Serves'),
-      h('input', { type: 'number', min: '1', inputmode: 'numeric', value: d.servings, onInput: set('servings') })),
-    h('div', { class: 'flags' },
-      h('label', {}, h('input', { type: 'checkbox', checked: d.slowCooker, onChange: tick('slowCooker') }), 'Slow cooker'),
-      h('label', {}, h('input', { type: 'checkbox', checked: d.inSeason, onChange: tick('inSeason') }), 'In season'),
-    ),
-    h('label', { class: 'field' }, h('span', {}, 'Source website'),
-      h('input', { type: 'url', inputmode: 'url', value: d.sourceUrl ?? '', placeholder: 'https://…', autocapitalize: 'off',
-        onInput: set('sourceUrl') })),
 
     h('h2', {}, 'Ingredients'),
-    h('p', { class: 'hint' },
-      'Pick an ingredient already in the book to keep its aisle on the shopping list. ',
-      'For a new one, say where it goes and how it is bought. ▲ ▼ move a line; moving it past a heading puts it in that section.'),
-    h('p', { class: 'hint' },
-      'For something bought by number, the amount is how many to buy. What the cook measures goes in “How used”: 1 lemon, use 1 TBsp.'),
+    h('details', { class: 'help' },
+      h('summary', {}, 'Help with ingredients'),
+      h('p', { class: 'hint' },
+        'Pick an ingredient already in the book to keep its aisle on the shopping list. ',
+        'For a new one, say where it goes and how it is bought. ▲ ▼ move a line; moving it past a heading puts it in that section.'),
+      h('p', { class: 'hint' },
+        'For something bought by number, the amount is how many to buy. What the cook measures goes in “How used”: 1 lemon, use 1 TBsp.')),
 
     h('div', { class: 'ing-rows' }, d.rows.map((item, i) => (isHeading(item)
       ? headingItem(item, i, onAction)
@@ -193,13 +193,38 @@ export function editorView(app, { onAction }) {
     h('h2', {}, 'Notes'),
     h('textarea', { rows: '3', 'aria-label': 'Notes', onInput: set('notes') }, d.notes),
 
-    h('div', { class: 'actions' },
-      h('button', { class: 'primary', disabled: d.saving, onClick: () => onAction('draftSave') },
-        d.saving ? 'Saving…' : 'Save recipe'),
-      h('button', { disabled: d.saving, onClick: () => onAction('draftCancel') }, 'Cancel'),
-      d.id && h('button', { class: 'danger', disabled: d.saving, onClick: () => onAction('draftDelete') }, 'Delete recipe'),
-    ),
+    h('details', { class: 'help', open: app.ui.moreDetails || null, onToggle: (ev) => { app.ui.moreDetails = ev.target.open; } },
+      h('summary', {}, 'Slow cooker, season, website'),
+      h('div', { class: 'flags' },
+        h('label', {}, h('input', { type: 'checkbox', checked: d.slowCooker, onChange: tick('slowCooker') }), 'Slow cooker'),
+        h('label', {}, h('input', { type: 'checkbox', checked: d.inSeason, onChange: tick('inSeason') }), 'In season'),
+      ),
+      h('label', { class: 'field' }, h('span', {}, 'Source website'),
+        h('input', { type: 'url', inputmode: 'url', value: d.sourceUrl ?? '', placeholder: 'https://…', autocapitalize: 'off',
+          onInput: set('sourceUrl') }))),
+
+    d.id && h('div', { class: 'actions' },
+      h('button', { class: 'danger', disabled: d.saving, onClick: () => onAction('draftDelete') }, 'Delete recipe')),
     app.recipes.mode === 'file' && h('p', { class: 'hint' },
       `Saves to ${app.recipes.path}. Only this recipe is written; changes made elsewhere to other recipes are kept.`),
   );
+}
+
+/** What the person has written, to tell whether there is anything to lose. */
+export const written = (d) => JSON.stringify([d.name, d.category, d.servings, d.slowCooker, d.inSeason, d.sourceUrl ?? '', d.method, d.notes,
+  d.rows.map((r) => (isHeading(r) ? [r.heading] : [r.name, r.qty, r.unit, r.descriptor, r.newCategory ?? '', r.newAisle ?? '', r.newUnit ?? '']))]);
+
+/** Leaving with something unsaved. Resolves to 'save', 'drop' or 'stay'. */
+export function askBeforeLeaving(name) {
+  return new Promise((resolve) => {
+    const choice = (value, cls, words) => h('button', { class: cls, onClick: () => done(value) }, words);
+    const done = (value) => { box.remove(); resolve(value); };
+    const box = h('dialog', { class: 'ask-leave', 'aria-labelledby': 'ask-leave' },
+      h('h2', { id: 'ask-leave' }, 'Save before leaving?'),
+      h('p', {}, name.trim() ? `Your changes to ${name.trim()} are not saved.` : 'This recipe is not saved.'),
+      choice('save', 'primary', 'Save'), choice('drop', '', "Don't save"), choice('stay', 'quiet', 'Keep editing'));
+    box.addEventListener('close', () => done('stay'));     // Escape, or Back
+    document.body.append(box);
+    box.showModal();
+  });
 }

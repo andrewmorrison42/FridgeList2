@@ -2,6 +2,12 @@
 
 **Status:** Draft v0.4. Derived from [`URS.md`](URS.md) (v0.1, 2026-09-13).
 
+**Changes in v0.8 (2026-12-31):** no rule changes. Two decisions of the
+stakeholder's, recorded: a recipe is always shown in the amounts it is
+written for, whatever number the menu says (only the shopping is scaled); and
+an unsaved recipe is asked about before it is left. A meal is marked cooked
+on the menu only.
+
 **Changes in v0.7 (2026-12-28):** **FR-MENU-7** replaced, on the
 stakeholder's decision: only what was not bought carries to the next shop,
 as Wait List items that name their recipe, and the recipe is flagged.

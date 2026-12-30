@@ -157,6 +157,7 @@ const week = {
   },
   'a shop started too soon can go back to planning, until something is ticked': async () => {
     await p.page.locator('.phase', { hasText: 'Shopping, ' }).waitFor();
+    await p.button('More').tap();
     await p.button('Back to planning').tap();
     await p.planning();
     await p.button('Start shopping').tap();
@@ -219,6 +220,87 @@ const week = {
     await p.planning();
     await p.tab('Plan');
     assert.equal(await p.page.locator('.meal').count(), 0);
+  },
+  'Plan opens on dinners, not the whole book, with the next two steps in reach': async () => {
+    await p.tab('Plan');
+    await p.sees('Dinner ideas');
+    assert.equal(await p.page.locator('.picker li').count(), 8);
+    await p.button('More ideas').tap();
+    assert.equal(await p.page.locator('.picker li').count(), 20);
+    await p.page.getByLabel('Category').selectOption('All, A to Z');
+    assert.ok(await p.page.locator('.picker li').count() > 600);
+    await p.page.getByLabel('Category').selectOption('');
+    for (let i = 0; i < 6; i++) await p.page.locator('.picker').getByRole('button', { name: /^Add / }).first().tap();
+    await p.page.evaluate(() => scrollTo(0, 0));
+    const inView = (name) => p.button(name).evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+    assert.ok(await inView('Start shopping'));
+    await p.button('Add a meal').tap();
+    await p.page.waitForFunction(() => document.activeElement.type === 'search');
+    for (let i = 6; i > 0; i--) await p.page.locator('.chosen').getByRole('button', { name: /^Remove/ }).first().tap();
+    await p.page.locator('.meal').waitFor({ state: 'detached' });
+  },
+  'cooking: what is got, and the step, are kept, with the ingredients to hand': async () => {
+    await p.page.getByLabel('Add a meal').fill(MEAL);
+    await p.page.locator('.picker .link').first().tap();
+    await p.page.locator('.amounts button').first().tap();
+    await p.page.locator('.method button').nth(1).tap();
+    await p.page.locator('.at-hand summary').tap();
+    await p.page.locator('.amounts-again button[aria-pressed=true]').waitFor();
+    await p.button('Close the recipe').tap();
+    await p.page.reload();
+    await p.tab('Plan');
+    await p.page.getByLabel('Add a meal').fill(MEAL);
+    await p.page.locator('.picker .link').first().tap();
+    assert.equal(await p.page.locator('.amounts button[aria-pressed=true]').count(), 1);
+    await p.page.locator('.method li:nth-child(2) button[aria-pressed=true]').waitFor();
+    await p.button('Close the recipe').tap();
+  },
+  'an edit is not lost without being asked about, whichever way they leave': async () => {
+    const name = () => p.page.locator('.editor').getByLabel('Recipe name');
+    const asks = () => p.page.getByRole('dialog');
+    await p.tab('Recipes');
+    await p.page.getByLabel('Search recipes').fill(MEAL);
+    await p.page.locator('.picker .link').first().tap();
+    // Nothing changed: nothing asked, and Back is the recipe, then the list.
+    await p.button('Edit').tap();
+    await name().waitFor();
+    await p.page.goBack();
+    await p.button('Close the recipe').waitFor();
+    assert.equal(await asks().count(), 0);
+    await p.button('Edit').tap();
+    await name().fill('Changed');
+    for (const leave of [() => p.button('Cancel').tap(), () => p.page.goBack(), () => p.tab('Plan')]) {
+      await leave();
+      await asks().waitFor();
+      await p.button('Keep editing').tap();
+      assert.equal(await name().inputValue(), 'Changed');
+    }
+    await p.page.goBack();
+    await p.button("Don't save").tap();
+    await p.button('Close the recipe').waitFor();
+    await p.page.getByRole('heading', { name: MEAL }).waitFor();
+    // Saved from the question, on the way to another tab.
+    await p.button('Edit').tap();
+    await name().fill(`${MEAL} again`);
+    await p.tab('Plan');
+    await p.button('Save').tap();
+    await p.sees('Dinner ideas');
+    assert.ok(await p.page.evaluate((n) => [...app.library.recipes.values()].some((r) => r.name === n), `${MEAL} again`));
+    await p.tab('Recipes');
+    await p.page.locator('.picker .link').first().tap();
+    await p.button('Edit').tap();
+    await name().fill(MEAL);
+    await p.button('Save recipe').tap();
+    await p.button('Close the recipe').tap();
+    // A new one, left empty, then not.
+    await p.button('New recipe').tap();
+    await p.button('Cancel').tap();
+    await p.button('New recipe').tap();
+    await name().fill('Half a recipe');
+    await p.page.goBack();
+    await p.button("Don't save").tap();
+    await p.button('New recipe').waitFor();
+    await p.page.getByLabel('Search recipes').fill('');
   },
   'what was not bought for a meal goes on the Wait List, flags the recipe, and is all that carries over': async () => {
     await p.planMeal();
@@ -491,6 +573,10 @@ const sharing = {
     assert.equal(signIns[0].prompt, undefined);
     await dad.ticked('bin bags');
     assert.equal(await mum.button('Sign in again').count(), 0);
+    // Still known to be unsaved, after going to Microsoft and back.
+    await mum.tab('List');
+    await mum.button("Don't save").tap();
+    await mum.page.locator('.editor').waitFor({ state: 'detached' });
   },
   'opened in a second tab, the first one stops, and nothing ticked in either is lost': async () => {
     dadAgain = hands(await dad.context.newPage());

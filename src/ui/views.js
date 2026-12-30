@@ -10,9 +10,10 @@ import { amountToBuy, looksTooMany } from '../core/units.js';
 import { sizeText, saysWhose } from '../core/size.js';
 import { lastHad } from '../core/library.js';
 import { personIn } from '../core/initials.js';
-import { CATEGORIES, formatMeasureQty } from '../core/recipes-format.js';
+import { CATEGORIES, formatMeasureQty, parseMeasureQty } from '../core/recipes-format.js';
 import { COOKED, weeksLeft } from '../core/carryover.js';
-import { signOf, sectionChip, pageSign } from './sign.js';
+import { signOf, sectionChip, pageSign, magnet } from './sign.js';
+import { local } from '../data/persist.js';
 import { refusal, roster } from './status.js';
 import { editorView } from './editor.js';
 import { GRAB_RECIPE_BOOKMARKLET } from '../core/web-import.js';
@@ -49,12 +50,35 @@ function categoryFilter(recipes, value, onChange) {
   const cats = [...new Set([...recipes.values()].map((r) => r.category || 'Uncategorised'))].sort((a, b) => a.localeCompare(b));
   return {
     label: 'Category', value, onChange,
-    options: [['', 'All categories'], ...cats.map((c) => [c, c]), ['__slow', 'Slow cooker']],
+    options: [['', 'Any category'], ['__all', 'All, A to Z'], ...cats.map((c) => [c, c]), ['__slow', 'Slow cooker']],
   };
 }
-const inCategory = (r, cat) => !cat || (cat === '__slow' ? r.slowCooker : (r.category || 'Uncategorised') === cat);
+const inCategory = (r, cat) => !cat || cat === '__all' || (cat === '__slow' ? r.slowCooker : (r.category || 'Uncategorised') === cat);
 
 const things = (n) => `${n} thing${n === 1 ? '' : 's'}`;
+
+// -- What to have -----------------------------------------------------------
+
+const DINNERS = new Set(['Meat (Red)', 'Meat (White)', 'Seafood', 'Vegetable']);
+const DAY = 86400000;
+const LATELY = 21 * DAY;
+
+/**
+ * Dinners to choose from when nothing has been asked for. The ones not had for
+ * longest come first, then the ones never had, in an order that is new each
+ * week and the same on every phone. What was had lately comes last.
+ */
+export function dinnerIdeas(recipes, history, now = Date.now()) {
+  const week = Math.floor(now / (7 * DAY));
+  const shuffled = (id) => { let n = week + 7; for (const ch of id) n = Math.imul(n ^ ch.charCodeAt(0), 16777619) >>> 0; return n; };
+  const rank = (r) => {
+    if (!history.has(r.id)) return 1;
+    return now - Date.parse(history.get(r.id)) >= LATELY ? 0 : 2;
+  };
+  const when = (r) => Date.parse(history.get(r.id) ?? 0);
+  return [...recipes.values()].filter((r) => DINNERS.has(r.category))
+    .sort((a, b) => rank(a) - rank(b) || when(a) - when(b) || shuffled(a.id) - shuffled(b.id));
+}
 
 // -- Plan -------------------------------------------------------------------
 
@@ -74,16 +98,21 @@ export function planView(app, { onAction }) {
     ? h('button', { class: 'link meal-name', onClick: () => onAction('openRecipe', sel.recipeId) }, nameOf(sel))
     : h('strong', {}, nameOf(sel)));
 
+  /** One meal on the fridge door: `second` is the line under its name, `ends` its buttons. */
+  const slip = (sel, second, ...ends) => h('li', { class: `meal ${sel.status}` },
+    magnet(recipes.get(sel.recipeId)?.category),
+    h('div', { class: 'grow' }, title(sel), missingNote(missing, sel.recipeId), second),
+    ends);
+  const forHow = (sel) => h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`);
+
   // Locked while the shop is on, but still there to read: "what was the leek
   // for?" gets asked in the shop.
   if (!app.can.canEditMenu) {
     return h('section', { class: 'has-paper' },
-      pageSign("This week's menu", meals(chosen.length)),
       menuPaper(app, chosen),
-      h('ul', { class: 'chosen' }, chosen.map((sel) => h('li', { class: `meal ${sel.status}` }, h('div', { class: 'grow' },
-        title(sel),
-        missingNote(missing, sel.recipeId),
-        h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`))))),
+      h('div', { class: 'door' },
+        pageSign("This week's menu", meals(chosen.length), true),
+        h('ul', { class: 'chosen' }, chosen.map((sel) => slip(sel, forHow(sel))))),
       chosen.length > 0 && h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
       refusal(app, 'canEditMenu', onAction),
     );
@@ -98,17 +127,17 @@ export function planView(app, { onAction }) {
   const remove = (sel) => h('button', { class: 'icon', 'aria-label': `Remove ${nameOf(sel)}`, title: `Remove ${nameOf(sel)}`,
     onClick: () => onAction('unplan', sel.recipeId), html: CROSS });
 
-  /** Recipes to add, `where` telling the two lists of them on this screen apart. */
-  const picker = (list, where) => h('ul', { class: 'picker' }, list.map((r) => {
+  const picker = (list) => h('ul', { class: 'picker' }, list.map((r) => {
     const sel = sels.get(r.id);
     const on = sel && sel.status !== COOKED;
-    return h('li', { dataset: { line: `${where} ${r.id}` } },
+    return h('li', { dataset: { line: `add ${r.id}` } },
       h('button', { class: 'link grow', onClick: () => onAction('openRecipe', r.id) },
         r.name,
         // How many it is for, before choosing it; and the cook-history signal
         // belongs where recipes are chosen, not only in a separate history
         // view (FR-REC-4).
         h('span', { class: 'since' }, [on && weeksLeft(sel, id) === 0 ? 'On the menu' : `Serves ${r.servings}`,
+          !app.ui.planCat && r.category,
           history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. ')),
         missingNote(missing, r.id),
       ),
@@ -120,63 +149,66 @@ export function planView(app, { onAction }) {
   const matching = (q) => [...recipes.values()]
     .filter((r) => (!q || r.name.toLowerCase().includes(q.toLowerCase())) && inCategory(r, app.ui.planCat))
     .sort((a, b) => a.name.localeCompare(b.name));
-  // Nothing until something is asked for: the menu is next, and the whole book
-  // is at the end of the page to browse.
+  // Until something is asked for: dinners, not the whole book from A.
+  const ideas = dinnerIdeas(recipes, history);
+  const shown = app.ui.ideas ?? 8;
   const results = (q) => {
-    if (!q.trim() && !app.ui.planCat) return null;
+    if (!q.trim() && !app.ui.planCat) {
+      return [
+        h('h2', {}, 'Dinner ideas'),
+        picker(ideas.slice(0, shown)),
+        ideas.length > shown && h('button', { class: 'wide more', onClick: () => onAction('moreIdeas', shown + 12) }, 'More ideas'),
+      ];
+    }
     const all = matching(q.trim());
-    return [picker(all, 'found'), all.length === 0 && h('p', { class: 'empty' }, 'No recipe by that name.')];
+    return [picker(all), all.length === 0 && h('p', { class: 'empty' }, 'No recipe by that name.')];
   };
-  const book = [...recipes.values()].sort((a, b) => a.name.localeCompare(b.name));
 
   return h('section', { class: 'has-paper' },
-    pageSign("This week's menu", meals(chosen.length)),
     menuPaper(app, chosen),
 
-    toCook.length > 0 && [
-      h('h2', {}, 'Still to cook'),
-      h('ul', { class: 'chosen' }, toCook.map((sel) => h('li', { class: `meal ${sel.status}` },
-        h('div', { class: 'grow' },
-          title(sel),
-          missingNote(missing, sel.recipeId),
-          h('span', { class: 'for' }, sel.status === COOKED ? 'Cooked' : `Serves ${sel.servings}`),
+    h('div', { class: 'door' },
+      pageSign("This week's menu", meals(chosen.length), true),
+
+      toCook.length > 0 && [
+        h('h2', {}, 'Still to cook'),
+        h('ul', { class: 'chosen' }, toCook.map((sel) => slip(sel, [
+          forHow(sel),
           // Carried twice, it must be resolved, not carried silently again (FR-MENU-5).
           sel.status !== COOKED && weeksLeft(sel, id) > 1 && h('span', { class: 'flagged-text' }, 'Left over twice. Cook it, remove it, or add it again'),
-        ),
+        ],
         sel.status !== COOKED && h('button', { onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
-        remove(sel),
-      ))),
-    ],
+        remove(sel)))),
+      ],
 
-    // Chosen meals sit above the search: below it, a category with dozens of
-    // recipes pushes them off the screen.
-    toCook.length > 0 ? h('h2', {}, 'For the next shop') : next.length > 0 && h('h2', {}, 'Chosen'),
-    next.length === 0
-      ? h('p', { class: 'empty' }, chosen.length === 0 ? 'Nothing planned yet. Search, or choose from all the recipes below.' : 'Nothing planned for it yet.')
-      : h('ul', { class: 'chosen' }, next.map((sel) => h('li', { class: `meal ${sel.status}` },
-          h('div', { class: 'grow' },
-            title(sel),
-            missingNote(missing, sel.recipeId),
-            sel.status === COOKED ? h('span', { class: 'for' }, 'Cooked') : servingsChoice(app, sel, nameOf(sel), onAction)),
-          sel.status !== COOKED && h('button', { class: 'quiet', onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
-          remove(sel),
-        ))),
+      // Chosen meals sit above the search: below it, a category with dozens of
+      // recipes pushes them off the screen.
+      toCook.length > 0 && h('h2', {}, 'For the next shop'),
+      next.length === 0
+        ? h('p', { class: 'empty' }, chosen.length === 0 ? 'Nothing on the door yet. Choose a few meals below.' : 'Nothing chosen for it yet.')
+        : h('ul', { class: 'chosen' }, next.map((sel) => slip(sel,
+            sel.status === COOKED ? forHow(sel) : h('div', { class: 'under' },
+              servingsChoice(app, sel, nameOf(sel), onAction),
+              h('button', { class: 'quiet', onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked')), remove(sel)))),
+    ),
 
-    h('h2', {}, 'Add a meal'),
+    h('h2', { class: 'add-meal' }, 'Add a meal'),
     searchWithResults({
-      value: search, placeholder: toCook.length > 0 ? 'Add a meal' : 'Search recipes', label: 'Add a meal', results,
+      value: search, placeholder: 'Search recipes', label: 'Add a meal', results,
       onSearch: (q) => { app.ui.search = q; },
       filter: categoryFilter(recipes, app.ui.planCat ?? '', (c) => { app.ui.planCat = c; }),
     }),
 
-    chosen.length > 0 && [
-      h('button', { class: 'primary wide', onClick: () => onAction('lock') }, 'Start shopping'),
-      h('p', { class: 'hint settle-note' }, 'Starts the shop on every phone, and locks the menu.'),
-      h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
-    ],
+    chosen.length > 0 && h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
 
-    h('h2', {}, 'All the recipes'),
-    picker(book, 'all'),
+    // The two things to do next, in reach however many meals are chosen.
+    chosen.length > 0 && h('div', { class: 'plan-bar' },
+      h('button', { onClick: (e) => {
+        const at = e.target.closest('section');
+        at.querySelector('.search-row input').focus({ preventScroll: true });
+        at.querySelector('.add-meal').scrollIntoView();
+      } }, 'Add a meal'),
+      h('button', { class: 'primary', onClick: () => onAction('lock') }, 'Start shopping')),
   );
 }
 
@@ -244,18 +276,19 @@ export function listView(app, { onAction }) {
             ? 'Nothing on it yet. Plan the week\'s meals, or add to the Wait list.'
             : 'Tap Have it on anything already in the house. Once shopping starts, things can be added but not taken off.'),
         ],
-    shopping && roster(app),
     shopping && shopperCard(app, { onAction }),
-    shopping && keepAwake(app, onAction),
-    shopping && visible.length > 0 && h('div', { class: 'tools' },
-      ticked > 0 || app.ui.hideDone
-        ? h('label', { class: 'check hide-done' },
-            h('input', { type: 'checkbox', checked: !!app.ui.hideDone, onChange: (e) => onAction('hideDone', e.target.checked) }),
-            hiding ? `Hide ticked (${ticked})` : 'Hide ticked')
-        : app.can.canGoBack ? h('button', { class: 'quiet', onClick: () => onAction('unlock') }, 'Back to planning')
-        : h('span', {}),
-      h('button', { onClick: () => onAction('print') }, 'Print'),
-    ),
+    // One line, then the list. What is pressed once a shop, if that, is folded away.
+    shopping && h('div', { class: 'shop-bar' },
+      roster(app) ?? h('span', {}),
+      h('button', { class: 'quiet fold', 'aria-expanded': String(!!app.ui.shopMenu), onClick: () => onAction('shopMenu', !app.ui.shopMenu) }, 'More')),
+    shopping && app.ui.shopMenu && h('div', { class: 'shop-menu' },
+      keepAwake(app, onAction),
+      (ticked > 0 || app.ui.hideDone) && h('label', { class: 'check hide-done' },
+        h('input', { type: 'checkbox', checked: !!app.ui.hideDone, onChange: (e) => onAction('hideDone', e.target.checked) }),
+        hiding ? `Hide ticked (${ticked})` : 'Hide ticked'),
+      h('div', { class: 'actions' },
+        visible.length > 0 && h('button', { onClick: () => onAction('print') }, 'Print'),
+        app.can.canGoBack && h('button', { onClick: () => onAction('unlock') }, 'Back to planning'))),
 
     app.ui.backError && h('p', { class: 'warn-text' }, app.ui.backError),
 
@@ -400,14 +433,21 @@ function lineFor(app, l) {
   const notes = asked.map((s) => s.note).filter(Boolean);
   // A meal the size line has named already is not named again.
   const rest = mealsOf(app, { sources: l.sources.filter((s) => !saysWhose(l, s)) });
+  const usual = meals.length > 0 && l.sources.some((s) => s.kind === 'staple');
+  const also = rest.length < meals.length ? 'Also for' : 'For';
+  // One line on the screen, so the names of the meals come last: they are what
+  // can be cut short, and Plan has them in full.
   const parts = [
-    rest.length > 0 && `${rest.length < meals.length ? 'Also for' : 'For'} ${rest.join(', ')}`,
-    asked.length > 0 && !asked.some((s) => s.text) && 'From the Wait list',
     l.sources.some((s) => s.kind === 'missed') && 'Missed last time',
-    ...notes,
-    meals.length > 0 && l.sources.some((s) => s.kind === 'staple') && 'Plus the usual amount',
+    asked.length > 0 && !asked.some((s) => s.text) && 'From the Wait list',
+    usual && 'The usual, and more',
+    rest.length > 0 && `${also} ${rest.length > 1 ? `${rest.length} meals: ` : ''}${rest.join(', ')}`,
   ].filter(Boolean);
-  return parts.length > 0 && h('span', { class: 'for' }, parts.join('. '));
+  // What someone wrote is never cut.
+  return [
+    notes.length > 0 && h('span', { class: 'for' }, notes.join('. ')),
+    parts.length > 0 && h('span', { class: 'for one-line', title: parts.join('. ') }, parts.join('. ')),
+  ];
 }
 
 /**
@@ -500,7 +540,7 @@ export function waitListView(app, { onAction }) {
 
 /** "2 ¼ cup", "300 g", "2" — as the cook measures it, not as the shop sells it. */
 function lineAmount(l, ing) {
-  if (l.displayUnit) return `${l.displayQty} ${l.displayUnit}`;
+  if (l.displayUnit) return `${l.displayQty} ${l.displayUnit === 'cup' && parseMeasureQty(l.displayQty) > 1 ? 'cups' : l.displayUnit}`;
   const unit = ing?.shoppingUnit && ing.shoppingUnit !== 'qty' ? ` ${ing.shoppingUnit}` : '';
   return `${formatMeasureQty(l.quantity)}${unit}`;
 }
@@ -531,7 +571,7 @@ export function recipesView(app, { onAction }) {
   };
 
   return h('section', {},
-    pageSign('Recipes', String(recipes.size)),
+    pageSign('Recipes', String(recipes.size), true),
     app.recipes.raw && h('div', { class: 'actions tight' },
       h('button', { onClick: () => onAction('newRecipe') }, 'New recipe'),
       h('button', { onClick: () => onAction('importOpen') }, 'Import from a website'),
@@ -561,24 +601,67 @@ const keepAwake = (app, onAction) => app.wake.supported && h('label', { class: '
 const missingNote = (missing, recipeId) => missing.has(recipeId)
   && h('span', { class: 'flagged-text missing' }, `Missing: ${missing.get(recipeId).join(', ')}`);
 
-/** What is in a recipe and how it is made. */
+// Where the cook is up to: ingredients got out, and the step they are on. Kept
+// on this phone only, so the app being closed half-way does not lose the place,
+// and forgotten by the next day.
+const HALF_DAY = 12 * 3600000;
+function placeIn(app, id) {
+  const kept = app.ui.cook ?? local.get('cook');
+  return kept?.id === id && Date.now() - kept.at < HALF_DAY ? kept : { id, got: [], step: null };
+}
+function keepPlace(app, place) {
+  app.ui.cook = { ...place, at: Date.now() };
+  local.set('cook', app.ui.cook);
+}
+
+/** What is in a recipe and how it is made, to cook from: tap what you have got, and the step you are on. */
 function recipeBody(app, r) {
   const { ingredients } = app.library;
-  let section = null;
-  return [
-    h('h2', {}, 'Ingredients'),
-    h('ul', { class: 'amounts' }, (r.lines ?? []).map((l) => {
+  const place = placeIn(app, r.id);
+  const root = h('div', { class: 'cook' });
+  // Marked in place, without a redraw: the page must not move under a wet finger.
+  const mark = () => {
+    for (const b of root.querySelectorAll('[data-got]')) b.setAttribute('aria-pressed', String(place.got.includes(Number(b.dataset.got))));
+    for (const b of root.querySelectorAll('[data-step]')) {
+      const n = Number(b.dataset.step);
+      b.setAttribute('aria-pressed', String(n === place.step));
+      b.classList.toggle('past', place.step !== null && n < place.step);
+    }
+  };
+  const got = (i) => { place.got = place.got.includes(i) ? place.got.filter((x) => x !== i) : [...place.got, i]; keepPlace(app, place); mark(); };
+  const at = (n) => { place.step = place.step === n ? null : n; keepPlace(app, place); mark(); };
+
+  const amounts = (cls) => {
+    let section = null;
+    return h('ul', { class: cls }, (r.lines ?? []).map((l, i) => {
       const ing = ingredients.get(l.ingredientId);
       const heading = l.section && l.section !== section ? h('h3', {}, l.section) : null;
       section = l.section;
-      return [heading, h('li', {},
+      return [heading, h('li', {}, h('button', { class: 'line', dataset: { got: i }, onClick: () => got(i) },
         h('b', {}, l.garnish || l.quantity === 0 ? '' : lineAmount(l, ing)),
-        h('span', { class: 'grow' }, ing?.name ?? l.ingredientId, l.descriptor && h('small', {}, `, ${l.descriptor}`)),
-      )];
-    })),
-    r.method?.length > 0 && methodList(r.method),
+        h('span', { class: 'grow' }, ing?.name ?? l.ingredientId, l.descriptor && h('small', {}, `, ${l.descriptor}`))))];
+    }));
+  };
+
+  root.append(...[
+    h('h2', {}, 'Ingredients'),
+    amounts('amounts'),
+    r.method?.length > 0 && h('div', { class: 'making' },
+      methodList(r.method, at),
+      // Held at the foot of the screen for as long as the method is on it.
+      h('details', { class: 'at-hand', open: app.ui.atHand || null, onToggle: (e) => {
+        app.ui.atHand = e.target.open;
+        // Opened over the step they are on: bring that step up above it.
+        const step = e.target.open && root.querySelector('.method [aria-pressed="true"]')?.getBoundingClientRect();
+        const top = e.target.getBoundingClientRect().top;
+        if (step && step.bottom > top && step.top < window.innerHeight) window.scrollBy(0, step.bottom - top + 12);
+      } },
+        h('summary', {}, 'Ingredients'),
+        amounts('amounts-again'))),
     r.notes && h('div', {}, h('h2', {}, 'Notes'), h('p', {}, r.notes)),
-  ];
+  ].filter(Boolean));
+  mark();
+  return root;
 }
 
 /**
@@ -589,25 +672,28 @@ export function recipeView(app, r, { onAction }) {
   const sel = app.selections.get(r.id);
   const on = sel && sel.status !== COOKED;
   const onNext = on && weeksLeft(sel, app.shop.id) === 0;
+  const edit = app.can.canEditMenu;
   return h('section', {},
     h('div', { class: 'recipe-bar' },
-      h('div', { class: 'actions' },
-        app.can.canEditMenu && !onNext && h('button', { class: 'primary',
-          onClick: () => { onAction('plan', r.id, r.servings); onAction('closeRecipe'); } }, on ? 'Add again' : 'Add to menu'),
-        app.recipes.raw && h('button', { onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
-        h('button', { onClick: () => onAction('copyRecipe', r.id) }, 'Copy'),
-        typeof navigator !== 'undefined' && navigator.share && h('button', { onClick: () => onAction('shareRecipe', r.id) }, 'Share'),
-      ),
+      h('h1', { class: 'recipe-name' }, r.name),
       h('button', { class: 'close-recipe', title: 'Close', 'aria-label': 'Close the recipe',
         onClick: () => onAction('closeRecipe'), html: CROSS }),
     ),
-    app.ui.flash && h('p', { class: 'ok' }, app.ui.flash),
-    missingNote(app.missing(), r.id),
-    onNext && h('p', { class: 'ok' }, 'On the menu'),
-    onNext && app.can.canEditMenu && servingsChoice(app, sel, r.name, onAction),
-    h('h1', { class: 'recipe-name' }, r.name),
-    h('p', { class: 'hint' },
+    h('p', { class: 'hint about' },
       [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(app.history.get(r.id))].filter(Boolean).join('. '), '.'),
+    missingNote(app.missing(), r.id),
+    onNext && h('div', { class: 'on-menu' }, 'On the menu', edit && servingsChoice(app, sel, r.name, onAction)),
+    // The recipe is always as written; only the shopping follows the menu.
+    onNext && sel.servings !== r.servings && h('p', { class: 'hint' },
+      `Shopping is for ${sel.servings}. The amounts here are for ${r.servings}.`),
+    h('div', { class: 'actions' },
+      edit && !onNext && h('button', { class: 'primary',
+        onClick: () => { onAction('plan', r.id, r.servings); onAction('closeRecipe'); } }, on ? 'Add again' : 'Add to menu'),
+      app.recipes.raw && h('button', { class: 'quiet', onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
+      h('button', { class: 'quiet', onClick: () => onAction('copyRecipe', r.id) }, 'Copy'),
+      typeof navigator !== 'undefined' && navigator.share && h('button', { class: 'quiet', onClick: () => onAction('shareRecipe', r.id) }, 'Share'),
+    ),
+    app.ui.flash && h('p', { class: 'ok' }, app.ui.flash),
     r.sourceUrl && h('p', {}, h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener' }, 'See it on the website it came from')),
     keepAwake(app, onAction),
     recipeBody(app, r),
@@ -615,16 +701,19 @@ export function recipeView(app, r, { onAction }) {
 }
 
 /** Method steps, numbered; a "— heading" step starts a new numbered group. */
-function methodList(method) {
+function methodList(method, at) {
   const groups = [];
+  let n = 0;
   for (const step of method) {
     const m = String(step).match(/^—\s*(.+)$/);
     if (m) groups.push({ heading: m[1], steps: [] });
-    else { if (!groups.length) groups.push({ heading: null, steps: [] }); groups.at(-1).steps.push(step); }
+    else { if (!groups.length) groups.push({ heading: null, steps: [] }); groups.at(-1).steps.push([n++, step]); }
   }
   return h('div', {},
     h('h2', {}, 'Method'),
-    groups.map((g) => [g.heading && h('h3', {}, g.heading), h('ol', { class: 'method' }, g.steps.map((t) => h('li', {}, t)))]),
+    h('p', { class: 'hint' }, 'Tap the step you are on to keep your place.'),
+    groups.map((g) => [g.heading && h('h3', {}, g.heading), h('ol', { class: 'method' },
+      g.steps.map(([i, t]) => h('li', {}, h('button', { dataset: { step: i }, onClick: () => at(i) }, t))))]),
   );
 }
 

@@ -40,8 +40,8 @@ export function connectView(app, { onAction }) {
     app.wake.supported
       ? h('label', { class: 'check' },
           h('input', { type: 'checkbox', checked: app.wake.wanted, onChange: (e) => onAction('keepAwake', e.target.checked) }),
-          'Keep the screen on while a recipe is open')
-      : h('p', { class: 'hint' }, 'This browser cannot keep the screen on while a recipe is open.'),
+          'Keep the screen on while cooking or shopping')
+      : h('p', { class: 'hint' }, 'This browser cannot keep the screen on.'),
 
     h('h2', {}, 'Storage'),
     cfg.storageMode === 'onedrive' && app.auth?.connected

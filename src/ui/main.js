@@ -284,13 +284,18 @@ export async function mount(root, { storage } = {}) {
         break;
 
       // -- the recipe editor (editor.js) --
-      case 'editRecipe':  app.ui.draft = recipeToDraft(app.recipes.raw, args[0]); app.ui.scrollTo = 0; break;
+      case 'editRecipe':
+        // The editor lives under Recipes. Opened from a look on Plan, it goes
+        // back there when it is done with.
+        app.ui.backToPlan = app.ui.tab === 'plan' ? args[0] : null;
+        if (app.ui.backToPlan) { app.ui.tab = location.hash = 'recipes'; app.ui.peek = null; }
+        app.ui.draft = recipeToDraft(app.recipes.raw, args[0]); app.ui.scrollTo = 0; break;
       case 'newRecipe':
         app.ui.draft = recipeToDraft(app.recipes.raw, null);
         app.ui.draft.rows.push(blankRow(app.ui.draft));
         app.ui.scrollTo = 0; app.ui.focus = '.editor .field input';
         break;
-      case 'draftCancel': app.ui.draft = null; app.ui.scrollTo = 0; break;
+      case 'draftCancel': app.ui.draft = null; app.ui.scrollTo = 0; backToPlan(); break;
       case 'draftAddRow':
         app.ui.draft.rows.push(blankRow(app.ui.draft));
         app.ui.focus = '.ing-rows > :last-child .ing-name';   // ready to type into
@@ -313,6 +318,7 @@ export async function mount(root, { storage } = {}) {
         if (out.error) { d.error = out.error; break; }
         app.ui.draft = null; app.ui.openRecipe = null;
         app.ui.scrollTo = app.ui.listScroll ?? 0;
+        if (app.ui.backToPlan) { app.ui.backToPlan = null; app.ui.tab = location.hash = 'plan'; app.ui.scrollTo = app.ui.planScroll ?? 0; }
         break;
       }
 
@@ -416,11 +422,21 @@ export async function mount(root, { storage } = {}) {
         else if (out.error) d.error = out.error;
         else { app.ui.draft = null; app.ui.openRecipe = out.recipeId; }
         app.ui.scrollTo = 0;
+        if (!app.ui.draft) backToPlan();
         break;
       }
     }
     render();
   };
+
+  /** After editing a recipe looked at from Plan: that look again. */
+  function backToPlan() {
+    const id = app.ui.backToPlan;
+    if (!id) return;
+    app.ui.backToPlan = app.ui.openRecipe = null;
+    app.ui.tab = location.hash = 'plan';
+    app.ui.peek = id;
+  }
 
   /** A change to the shared settings or ingredient list. Returns whether it saved. */
   async function settingsChange(change) {
@@ -472,7 +488,10 @@ export async function mount(root, { storage } = {}) {
     document.documentElement.style.setProperty('--head', `${root.querySelector('.status')?.offsetHeight ?? 0}px`);
     window.scrollTo(0, scroll);
     place?.();
-    app.wake.apply(app.ui.tab === 'recipes' && !!app.ui.openRecipe && !app.ui.draft && !app.ui.importing);
+    // A recipe on screen (being read or edited), or a shop under way.
+    app.wake.apply((app.ui.tab === 'recipes' && !!(app.ui.openRecipe || app.ui.draft))
+      || (app.ui.tab === 'plan' && !!app.ui.peek)
+      || (app.ui.tab === 'list' && app.shop.phase === 'open'));
     if (app.ui.focus) {
       root.querySelector(app.ui.focus)?.focus();
       app.ui.focus = null;

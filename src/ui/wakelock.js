@@ -1,8 +1,8 @@
-// Keep the screen on while a recipe is open — for cooking from the phone.
+// Keep the screen on while a recipe is open or a shop is under way.
 //
 // A per-device choice (it is about this phone's battery, not the household's
-// data). The browser drops the lock whenever the page is hidden, so it is taken
-// again when the page comes back.
+// data). A phone can drop the lock or refuse it, without saying why, so it is
+// asked for again when dropped, when the page comes back, and on any tap.
 
 import { local } from '../data/persist.js';
 
@@ -13,22 +13,31 @@ export function createWakeLock() {
   let active = false;
 
   function take() {
+    if (lock?.released) lock = null;                 // dropped without telling us
     if (!supported || lock || pending) return;       // one request at a time
     pending = navigator.wakeLock.request('screen')
       .then((l) => {
         lock = l;
-        lock.addEventListener('release', () => { if (lock === l) lock = null; });
+        lock.addEventListener('release', () => {
+          if (lock !== l) return;                    // we let it go
+          lock = null;
+          setTimeout(again, 1000);
+        });
         if (!(active && self.wanted)) drop();         // not wanted any more by the time it came
       })
       .catch(() => { lock = null; })                 // refused (low battery, not visible): stay dimmable
       .finally(() => { pending = null; });
   }
+  function again() {
+    if (document.visibilityState === 'visible' && active && self.wanted) take();
+  }
   function drop() { const l = lock; lock = null; l?.release().catch(() => {}); }
 
   if (supported) {
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && active && self.wanted) take();
-    });
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('pageshow', again);
+    window.addEventListener('focus', again);
+    document.addEventListener('click', again, true);
   }
 
   const self = {

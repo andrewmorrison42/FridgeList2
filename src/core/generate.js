@@ -78,7 +78,7 @@ export function generate(library, { events, shopId, waitList = [], added = new S
 
   // 3. Staples — automatic, never individually selected. FR-STA-1. But only
   // once there is a new shop to speak of: a meal chosen for it, or someone
-  // asking for the staples. Finishing a shop leaves the list without them.
+  // starting to plan it. Finishing a shop leaves the list without them.
   const newShop = added.has(STAPLES) || sels.some((s) => weeksLeft(s, shopId) === 0);
   for (const ing of ingredients.values()) {
     if (newShop && ing.isStaple) add(main, ing.id, ing.stapleQty ?? 1, { kind: 'staple' });

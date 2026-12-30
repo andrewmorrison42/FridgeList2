@@ -59,8 +59,15 @@ function hands(page) {
       }
       assert.fail(`${item} is not ${wanted ? 'ticked' : 'unticked'}`);
     },
+    /** On Plan: the next shop, if nobody has started on it yet. */
+    async startPlanning() {
+      await page.locator('.door').first().waitFor();
+      if (await button('Plan the next shop').count()) await button('Plan the next shop').tap();
+      await page.getByLabel('Add a meal').waitFor();
+    },
     async planMeal() {
       await this.tab('Plan');
+      await this.startPlanning();
       await page.getByLabel('Add a meal').fill(MEAL);
       await page.locator('.picker li', { hasText: MEAL }).first().getByRole('button', { name: /^Add/ }).tap();
     },
@@ -192,13 +199,29 @@ const week = {
     // What was ticked is gone; what was missed for the meal waits instead.
     await p.sees(`Missed for ${MEAL}`);
     assert.equal(await p.page.locator('.waitlist li', { hasText: 'birthday candles' }).count(), 0);
-    // No staples until there is a new shop: a tap, or a meal chosen.
+    // No staples, and nothing to add a meal to, until the next shop is started
+    // on purpose. Started by mistake, it can be put back.
+    await p.tab('Plan');
+    await p.sees('Ready to cook');
+    assert.equal(await p.page.getByLabel('Add a meal').count(), 0);
+    await p.tab('Recipes');
+    await p.page.locator('.picker .link').first().tap();
+    await p.button('Edit').waitFor();
+    assert.equal(await p.button('Add to next shop').count(), 0);
+    await p.button('Close the recipe').tap();
     await p.tab('List');
     const staples = () => p.page.evaluate(() => app.list().lines.filter((l) => l.sources.some((x) => x.kind === 'staple')).length);
     assert.equal(await staples(), 0);
-    await p.button('Add the staples').tap();
-    await p.button('Add the staples').waitFor({ state: 'detached' });
+    await p.button('Plan the next shop').tap();
+    await p.page.getByLabel('Add a meal').waitFor();
     assert.ok(await staples() > 0);
+    await p.button('Not planning yet').tap();
+    await p.button('Plan the next shop').waitFor();
+    assert.equal(await staples(), 0);
+    await p.button('Plan the next shop').tap();
+    // Bought for already, so not offered again.
+    await p.page.getByLabel('Add a meal').fill(MEAL);
+    await p.page.locator('.picker li', { hasText: 'Ready to cook' }).waitFor();
   },
   'a meal that has been cooked can be planned again': async () => {
     await p.tab('Plan');
@@ -206,13 +229,25 @@ const week = {
     await p.page.locator('.meal.cooked').waitFor();
     await p.planMeal();
     await p.page.locator('.meal.planned').waitFor();
+    assert.equal(await p.button('Cooked').count(), 0);       // not bought for yet
     await p.tab('List');
     await p.sees(MEAL);
   },
   'a cooked meal is off the menu once the next shop is finished': async () => {
+    const shop = async () => {
+      await p.button('Start shopping').tap();
+      await p.shopping();
+      await p.button('Finish shopping').tap();
+      await p.button('Finish anyway').tap();
+      await p.planning();
+      await p.tab('Plan');
+    };
     await p.tab('Plan');
+    await shop();
     await p.button('Cooked').tap();
     await p.page.locator('.meal.cooked').waitFor();
+    await p.startPlanning();
+    await p.tab('List');
     await p.button('Start shopping').tap();
     await p.shopping();
     await p.button('Finish shopping').tap();
@@ -223,6 +258,7 @@ const week = {
   },
   'Plan opens on dinners, not the whole book, with the next two steps in reach': async () => {
     await p.tab('Plan');
+    await p.startPlanning();
     await p.sees('Dinner ideas');
     assert.equal(await p.page.locator('.picker li').count(), 8);
     await p.button('More ideas').tap();

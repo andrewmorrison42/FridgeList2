@@ -215,7 +215,12 @@ export async function mount(root, { storage } = {}) {
       case 'removeWait': app.removeWaitList(args[0]); break;
       case 'suppress':   app.suppressLine(args[0]); break;
       case 'addLine':    app.addLine(args[0]); break;
-      case 'addStaples': app.addStaples(); break;
+      case 'startPlanning':
+        app.startPlanning();
+        if (app.ui.tab !== 'plan') await onAction('tab', 'plan'); else render();
+        root.querySelector('.next-shop')?.scrollIntoView();
+        return;
+      case 'stopPlanning': app.stopPlanning(); break;
       case 'tick':
         app.setDone(args[0], args[1]);
         // Whoever is ticking is shopping, said or not: nobody's work is invisible.

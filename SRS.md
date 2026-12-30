@@ -2,6 +2,9 @@
 
 **Status:** Draft v0.4. Derived from [`URS.md`](URS.md) (v0.1, 2026-09-13).
 
+**Changes in v0.9 (2026-12-31):** adds **FR-MENU-8** (planning a shop is
+started on purpose), and amends FR-STA-1 to match.
+
 **Changes in v0.8 (2026-12-31):** no rule changes. Two decisions of the
 stakeholder's, recorded: a recipe is always shown in the amounts it is
 written for, whatever number the menu says (only the shopping is scaled); and
@@ -157,7 +160,7 @@ stable — do not renumber; deprecate instead.
 
 - **FR-STA-1.** An ingredient flagged as a staple shall be included in
   a shop's list automatically, without being individually selected, once
-  a meal is chosen for that shop or a user asks for the staples. A list
+  a user starts planning that shop (FR-MENU-8). A list
   just after a finished shop does not carry them. *(URS §3, §4.2)*
 - **FR-STA-2.** Staple status is a property of the ingredient, held
   separately from any recipe or Wait List membership; the system shall
@@ -178,6 +181,11 @@ A menu selection's status shall be one of: **Planned**, **Cooked**,
   *(Amended v0.2. The original permitted menu additions after a shop had
   started; FR-SHOP-3 supersedes that, on the stakeholder's decision that
   the menu should be settled before shopping begins.)*
+- **FR-MENU-8.** After a shop is finished, the next is started on purpose, by
+  any user, for everyone. Recipes can be added only once it has been. A meal
+  can be marked cooked only once a shop has bought for it. *(v0.9, on the
+  stakeholder's decision: a meal added with no shop being planned had no list
+  for its ingredients to go on.)*
 - **FR-MENU-2.** Any user may mark a **Planned** menu selection as
   **Cooked**, at any time, including after the shop that produced its
   ingredients has finished. *(URS §4.4)*

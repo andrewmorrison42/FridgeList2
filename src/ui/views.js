@@ -136,7 +136,7 @@ export function planView(app, { onAction }) {
         // How many it is for, before choosing it; and the cook-history signal
         // belongs where recipes are chosen, not only in a separate history
         // view (FR-REC-4).
-        h('span', { class: 'since' }, [on && weeksLeft(sel, id) === 0 ? 'On the menu' : `Serves ${r.servings}`,
+        h('span', { class: 'since' }, [on && weeksLeft(sel, id) === 0 ? 'In the next shop' : `Serves ${r.servings}`,
           !app.ui.planCat && r.category,
           history.has(r.id) && lastHad(history.get(r.id))].filter(Boolean).join('. ')),
         missingNote(missing, r.id),
@@ -144,6 +144,9 @@ export function planView(app, { onAction }) {
       // Once added, the number can be changed right here.
       on && weeksLeft(sel, id) === 0
         ? servingsChoice(app, sel, r.name, onAction)
+        // Bought for already: to be cooked, not bought again. Unless it has
+        // been waiting so long that what was bought may be past using.
+        : on && weeksLeft(sel, id) === 1 ? h('span', { class: 'since' }, 'Ready to cook')
         : h('button', { 'aria-label': `Add ${r.name}`, onClick: () => onAction('plan', r.id, r.servings) }, on ? 'Add again' : 'Add'));
   }));
   const matching = (q) => [...recipes.values()]
@@ -164,45 +167,56 @@ export function planView(app, { onAction }) {
     return [picker(all), all.length === 0 && h('p', { class: 'empty' }, 'No recipe by that name.')];
   };
 
+  const { planning } = app;
+  const waiting = toCook.filter((s) => s.status !== COOKED).length;
   return h('section', { class: 'has-paper' },
     menuPaper(app, chosen),
 
-    h('div', { class: 'door' },
-      pageSign("This week's menu", meals(chosen.length), true),
-
-      toCook.length > 0 && [
-        h('h2', {}, 'Still to cook'),
-        h('ul', { class: 'chosen' }, toCook.map((sel) => slip(sel, [
-          forHow(sel),
-          // Carried twice, it must be resolved, not carried silently again (FR-MENU-5).
-          sel.status !== COOKED && weeksLeft(sel, id) > 1 && h('span', { class: 'flagged-text' }, 'Left over twice. Cook it, remove it, or add it again'),
-        ],
-        sel.status !== COOKED && h('button', { onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked'),
-        remove(sel)))),
-      ],
-
-      // Chosen meals sit above the search: below it, a category with dozens of
-      // recipes pushes them off the screen.
-      toCook.length > 0 && h('h2', {}, 'For the next shop'),
-      next.length === 0
-        ? h('p', { class: 'empty' }, chosen.length === 0 ? 'Nothing on the door yet. Choose a few meals below.' : 'Nothing chosen for it yet.')
-        : h('ul', { class: 'chosen' }, next.map((sel) => slip(sel,
-            sel.status === COOKED ? forHow(sel) : h('div', { class: 'under' },
-              servingsChoice(app, sel, nameOf(sel), onAction),
-              h('button', { class: 'quiet', onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked')), remove(sel)))),
+    // Bought for, so it can be cooked. While the next shop is being planned
+    // with nothing left to cook, there is no need to say so.
+    (toCook.length > 0 || !planning) && h('div', { class: 'door' },
+      pageSign('Ready to cook', meals(waiting), true),
+      toCook.length === 0
+        ? h('p', { class: 'empty' }, 'Nothing yet. Meals come here once you have shopped for them.')
+        : h('ul', { class: 'chosen' }, toCook.map((sel) => slip(sel, [
+            sel.status === COOKED ? forHow(sel) : h('div', { class: 'under' }, forHow(sel),
+              h('button', { class: 'quiet', onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked')),
+            // Carried twice, it must be resolved, not carried silently again (FR-MENU-5).
+            sel.status !== COOKED && weeksLeft(sel, id) > 1 && h('span', { class: 'flagged-text' }, 'Left over twice. Cook it, remove it, or add it to the next shop'),
+          ],
+          remove(sel)))),
     ),
 
-    h('h2', { class: 'add-meal' }, 'Add a meal'),
-    searchWithResults({
-      value: search, placeholder: 'Search recipes', label: 'Add a meal', results,
-      onSearch: (q) => { app.ui.search = q; },
-      filter: categoryFilter(recipes, app.ui.planCat ?? '', (c) => { app.ui.planCat = c; }),
-    }),
+    // A new shop is started on purpose, and only then can meals be added: until
+    // then there is no list for their ingredients to go on.
+    !planning && [
+      h('button', { class: 'primary wide', onClick: () => onAction('startPlanning') }, 'Plan the next shop'),
+      h('p', { class: 'hint settle-note' }, 'Choose the meals to buy for. The staples go on the list too.'),
+    ],
+
+    planning && [
+      h('div', { class: 'door next-shop' },
+        pageSign('Next shop', meals(next.length), true),
+        // Chosen meals sit above the search: below it, a category with dozens
+        // of recipes pushes them off the screen.
+        next.length === 0
+          ? [h('p', { class: 'empty' }, 'Choose the meals to buy for.'),
+              h('button', { class: 'quiet', onClick: () => onAction('stopPlanning') }, 'Not planning yet')]
+          : h('ul', { class: 'chosen' }, next.map((sel) => slip(sel,
+              sel.status === COOKED ? forHow(sel) : servingsChoice(app, sel, nameOf(sel), onAction), remove(sel))))),
+
+      h('h2', { class: 'add-meal' }, 'Add a meal'),
+      searchWithResults({
+        value: search, placeholder: 'Search recipes', label: 'Add a meal', results,
+        onSearch: (q) => { app.ui.search = q; },
+        filter: categoryFilter(recipes, app.ui.planCat ?? '', (c) => { app.ui.planCat = c; }),
+      }),
+    ],
 
     chosen.length > 0 && h('div', { class: 'actions' }, h('button', { onClick: () => onAction('print') }, 'Print the menu for the fridge')),
 
     // The two things to do next, in reach however many meals are chosen.
-    chosen.length > 0 && h('div', { class: 'plan-bar' },
+    next.length > 0 && h('div', { class: 'plan-bar' },
       h('button', { onClick: (e) => {
         const at = e.target.closest('section');
         at.querySelector('.search-row input').focus({ preventScroll: true });
@@ -273,7 +287,7 @@ export function listView(app, { onAction }) {
       : [
           pageSign('Shopping list', visible.length > 0 ? things(visible.length) : null),
           h('p', { class: 'hint' }, visible.length === 0
-            ? 'Nothing on it yet. Plan the week\'s meals, or add to the Wait list.'
+            ? 'Nothing on it yet. Plan the next shop, or add to the Wait list.'
             : 'Tap Have it on anything already in the house. Once shopping starts, things can be added but not taken off.'),
         ],
     shopping && shopperCard(app, { onAction }),
@@ -294,9 +308,9 @@ export function listView(app, { onAction }) {
 
     departments.map((d) => departmentView(d, view, hiding)),
 
-    app.can.canAddLines && !shopping && app.staplesWaiting() && [
-      h('button', { class: 'wide', onClick: () => onAction('addStaples') }, 'Add the staples'),
-      h('p', { class: 'hint' }, 'For a new shop. They also go on when you choose a meal.'),
+    !shopping && !app.planning && [
+      h('button', { class: 'primary wide', onClick: () => onAction('startPlanning') }, 'Plan the next shop'),
+      h('p', { class: 'hint' }, 'Puts the staples on this list, and opens Plan to choose the meals.'),
     ],
 
     // Pantry items the household usually has in (when that option is on, in
@@ -320,7 +334,7 @@ export function listView(app, { onAction }) {
     // At the end, where the list runs out: not under a thumb all the way round.
     app.can.canClose && h('button', { class: `wide ${remaining === 0 ? 'primary' : ''}`, onClick: () => onAction('close') }, 'Finish shopping'),
     app.can.canLock && visible.length > 0 && [
-      h('button', { class: 'primary wide', onClick: () => onAction('lock') }, 'Start shopping'),
+      h('button', { class: `wide ${app.planning ? 'primary' : ''}`, onClick: () => onAction('lock') }, 'Start shopping'),
       h('p', { class: 'hint settle-note' }, 'Starts the shop on every phone, and locks the menu. Print the paper copies after this.'),
     ],
 
@@ -673,6 +687,8 @@ export function recipeView(app, r, { onAction }) {
   const on = sel && sel.status !== COOKED;
   const onNext = on && weeksLeft(sel, app.shop.id) === 0;
   const edit = app.can.canEditMenu;
+  // Added only to a shop being planned, and not while it waits to be cooked.
+  const canAdd = edit && app.planning && (!on || weeksLeft(sel, app.shop.id) > 1);
   return h('section', {},
     h('div', { class: 'recipe-bar' },
       h('h1', { class: 'recipe-name' }, r.name),
@@ -682,13 +698,14 @@ export function recipeView(app, r, { onAction }) {
     h('p', { class: 'hint about' },
       [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(app.history.get(r.id))].filter(Boolean).join('. '), '.'),
     missingNote(app.missing(), r.id),
-    onNext && h('div', { class: 'on-menu' }, 'On the menu', edit && servingsChoice(app, sel, r.name, onAction)),
+    onNext && h('div', { class: 'on-menu' }, 'In the next shop', edit && servingsChoice(app, sel, r.name, onAction)),
+    on && weeksLeft(sel, app.shop.id) > 0 && h('div', { class: 'on-menu' }, 'Ready to cook'),
     // The recipe is always as written; only the shopping follows the menu.
     onNext && sel.servings !== r.servings && h('p', { class: 'hint' },
       `Shopping is for ${sel.servings}. The amounts here are for ${r.servings}.`),
     h('div', { class: 'actions' },
-      edit && !onNext && h('button', { class: 'primary',
-        onClick: () => { onAction('plan', r.id, r.servings); onAction('closeRecipe'); } }, on ? 'Add again' : 'Add to menu'),
+      canAdd && h('button', { class: 'primary',
+        onClick: () => { onAction('plan', r.id, r.servings); onAction('closeRecipe'); } }, 'Add to next shop'),
       app.recipes.raw && h('button', { class: 'quiet', onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
       h('button', { class: 'quiet', onClick: () => onAction('copyRecipe', r.id) }, 'Copy'),
       typeof navigator !== 'undefined' && navigator.share && h('button', { class: 'quiet', onClick: () => onAction('shareRecipe', r.id) }, 'Share'),

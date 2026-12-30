@@ -12,7 +12,7 @@ const SLIDERS = '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" str
 
 /** Where the week is up to, and what is left to do in the shop. */
 function phaseWords(app) {
-  if (app.shop.phase !== 'open') return 'Planning';
+  if (app.shop.phase !== 'open') return app.planning ? 'Planning' : 'Between shops';
   const left = app.outstanding().length;
   return left > 0 ? `Shopping, ${left} left` : 'Shopping, all got';
 }

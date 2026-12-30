@@ -107,12 +107,16 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* The fridge door, edge to edge. */
 .sign.home { background: var(--enamel); color: var(--ink); }
 .door { margin: 0 -16px; padding: 0 16px 16px; background: var(--enamel); }
+.door + .door { margin-top: 16px; }
+.door > .quiet { padding-left: 0; }
 .door .sign { margin-bottom: 4px; }
 .door h2 { margin: 14px 0 6px; padding: 0; border: 0; font-size: 18px; line-height: 24px; font-weight: 700; }
 .door .empty { padding: 4px 0; color: var(--ink); }
 .door li { align-items: flex-start; gap: 10px; margin-bottom: 8px; padding: 4px 12px 8px; border: 0; border-radius: 2px; background: var(--slip); }
 .door li > button { align-self: center; }
 .door select.serves { margin-top: -10px; }
+.next-shop { scroll-margin-top: var(--head); }
+.door .under .for { padding-top: .5em; font-size: 16px; }
 .door .under { display: flex; align-items: center; gap: 18px; margin-top: -10px; }
 .door .under select.serves { margin-top: 0; }
 .door .under .quiet { min-height: 44px; padding-block: calc(6px + .42em) 4px; font-size: 16px; }
@@ -297,7 +301,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 
 /* The menu. */
 .meal .since { display: block; }
-.meal.cooked strong { color: var(--got); text-decoration: line-through; text-decoration-thickness: 2px; }
+.meal.cooked strong, .meal.cooked .meal-name { color: var(--got); text-decoration: line-through; text-decoration-thickness: 2px; }
 .since { font-size: 15px; line-height: 19px; font-weight: 500; color: var(--quiet); }
 button.wide.more { margin-top: 14px; font-size: 18px; min-height: 52px; }
 .add-meal { scroll-margin-top: var(--head); }

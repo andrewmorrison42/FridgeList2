@@ -203,16 +203,25 @@ export async function createApp({ storage } = {}) {
       return out;
     },
 
-    /** Are there staples that this shop has not been given yet? */
-    staplesWaiting() {
-      const { id } = currentShop(store.events);
-      return [...this.library.ingredients.values()].some((i) => i.isStaple)
-        && !store.get(`line:${id}:${STAPLES}:present`)
-        && ![...selections(store.events).values()].some((s) => !s.cooked && weeksLeft(s, id) === 0);
+    /**
+     * Has anyone started planning the next shop? Said for everyone, by putting
+     * the staples on it (which is also what an older version of the app does),
+     * or by a meal already chosen for it.
+     */
+    get planning() {
+      const { id, phase } = currentShop(store.events);
+      return phase !== 'open' && (store.get(`line:${id}:${STAPLES}:present`) === true
+        || [...selections(store.events).values()].some((s) => weeksLeft(s, id) === 0));
     },
 
-    addStaples() {
+    startPlanning() {
       return this.addLine(STAPLES);
+    },
+
+    /** Started by mistake: the staples come off again. Only while no meal is chosen. */
+    stopPlanning() {
+      const { id, phase } = currentShop(store.events);
+      return record(me().emit('line.added', { shopId: id, ingredientId: STAPLES, present: false }, phase));
     },
 
     // -- actions ------------------------------------------------------------

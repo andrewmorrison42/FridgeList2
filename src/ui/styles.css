@@ -170,6 +170,13 @@ p.warn-text, div.warn-text {
 
 /* --- buttons ------------------------------------------------------------- */
 
+/* The open recipe's buttons stay in reach, the cross always top right. */
+.recipe-bar {
+  position: sticky; top: var(--head); z-index: 4; background: var(--paper);
+  display: flex; align-items: flex-start; gap: 10px; margin: 0 -16px; padding: 0 16px;
+}
+.recipe-bar .actions { flex: 1 1 auto; min-width: 0; }
+.close-recipe { flex: none; width: 48px; margin: 12px 0; padding: 0; display: grid; place-items: center; }
 button, .bookmarklet {
   min-height: var(--tap); padding: calc(6px + .18em) 16px 6px;
   font: inherit; font-size: 17px; line-height: 22px; font-weight: 700; text-align: center;
@@ -401,7 +408,7 @@ nav button.on { color: var(--ink); font-weight: 800; box-shadow: inset 0 5px 0 v
   @page { size: A4; margin: 12mm 12mm 11mm; }
   :root { --paper: #fff; --ink: #000; --quiet: #333; --got: #444; --line: #999; color-scheme: light; }
   html, body { background: #fff; padding: 0; font-size: 12pt; line-height: 1.25; }
-  .status, nav, button, input, select, label.check, .keep-awake, .hint { display: none !important; }
+  .recipe-bar, .status, nav, button, input, select, label.check, .keep-awake, .hint { display: none !important; }
   main { max-width: none; padding: 0; }
   section.has-paper > :not(.on-paper), main > .shopper { display: none !important; }
   .on-paper { display: block; }

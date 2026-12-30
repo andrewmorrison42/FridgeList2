@@ -63,7 +63,6 @@ export function planView(app, { onAction }) {
   const sels = app.selections;
   const history = app.history;
   const search = app.ui.search ?? '';
-  if (app.ui.peek && recipes.has(app.ui.peek)) return peekView(app, recipes.get(app.ui.peek), onAction);
 
   const chosen = [...sels.values()].sort((a, b) => a.recipeId.localeCompare(b.recipeId));
   const meals = (n) => (n > 0 ? `${n} meal${n === 1 ? '' : 's'}` : null);
@@ -72,7 +71,7 @@ export function planView(app, { onAction }) {
   const missing = app.missing();
   /** A chosen meal's name, which opens its recipe (if the book still has it). */
   const title = (sel) => (recipes.has(sel.recipeId)
-    ? h('button', { class: 'link meal-name', onClick: () => onAction('peek', sel.recipeId) }, nameOf(sel))
+    ? h('button', { class: 'link meal-name', onClick: () => onAction('openRecipe', sel.recipeId) }, nameOf(sel))
     : h('strong', {}, nameOf(sel)));
 
   // Locked while the shop is on, but still there to read: "what was the leek
@@ -104,7 +103,7 @@ export function planView(app, { onAction }) {
     const sel = sels.get(r.id);
     const on = sel && sel.status !== COOKED;
     return h('li', { dataset: { line: `${where} ${r.id}` } },
-      h('button', { class: 'link grow', onClick: () => onAction('peek', r.id) },
+      h('button', { class: 'link grow', onClick: () => onAction('openRecipe', r.id) },
         r.name,
         // How many it is for, before choosing it; and the cook-history signal
         // belongs where recipes are chosen, not only in a separate history
@@ -512,29 +511,8 @@ export function recipesView(app, { onAction }) {
 
   const { recipes, ingredients } = app.library;
   const history = app.history;
-  const open = app.ui.openRecipe;
   const search = app.ui.recipeSearch ?? '';
   const rs = app.recipes.status();
-
-  if (open && recipes.has(open)) {
-    const r = recipes.get(open);
-    return h('section', {},
-      h('div', { class: 'actions' },
-        h('button', { onClick: () => onAction('openRecipe', null) }, 'All recipes'),
-        h('button', { onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
-        h('button', { onClick: () => onAction('copyRecipe', r.id) }, 'Copy'),
-        typeof navigator !== 'undefined' && navigator.share && h('button', { onClick: () => onAction('shareRecipe', r.id) }, 'Share'),
-      ),
-      app.ui.flash && h('p', { class: 'ok' }, app.ui.flash),
-      h('h1', { class: 'recipe-name' }, r.name),
-      h('p', { class: 'hint' },
-        [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(history.get(r.id))].filter(Boolean).join('. '), '.'),
-      missingNote(app.missing(), r.id),
-      r.sourceUrl && h('p', {}, h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener' }, 'See it on the website it came from')),
-      keepAwake(app, onAction),
-      recipeBody(app, r),
-    );
-  }
 
   const missing = app.missing();
   const results = (q) => {
@@ -603,24 +581,34 @@ function recipeBody(app, r) {
   ];
 }
 
-/** A look at a recipe from Plan, before deciding whether to have it. */
-function peekView(app, r, onAction) {
+/**
+ * One recipe, the same wherever it was opened from. It sits over the tab it was
+ * opened on, so the cross (or the phone's Back button) returns to that place.
+ */
+export function recipeView(app, r, { onAction }) {
   const sel = app.selections.get(r.id);
   const on = sel && sel.status !== COOKED;
   const onNext = on && weeksLeft(sel, app.shop.id) === 0;
   return h('section', {},
-    h('div', { class: 'actions' },
-      h('button', { onClick: () => onAction('peek', null) }, 'Back to the menu'),
-      app.can.canEditMenu && !onNext && h('button', { class: 'primary',
-        onClick: () => { onAction('plan', r.id, r.servings); onAction('peek', null); } }, on ? 'Add again' : 'Add to menu'),
-      app.recipes.raw && h('button', { onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
+    h('div', { class: 'recipe-bar' },
+      h('div', { class: 'actions' },
+        app.can.canEditMenu && !onNext && h('button', { class: 'primary',
+          onClick: () => { onAction('plan', r.id, r.servings); onAction('closeRecipe'); } }, on ? 'Add again' : 'Add to menu'),
+        app.recipes.raw && h('button', { onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
+        h('button', { onClick: () => onAction('copyRecipe', r.id) }, 'Copy'),
+        typeof navigator !== 'undefined' && navigator.share && h('button', { onClick: () => onAction('shareRecipe', r.id) }, 'Share'),
+      ),
+      h('button', { class: 'close-recipe', title: 'Close', 'aria-label': 'Close the recipe',
+        onClick: () => onAction('closeRecipe'), html: CROSS }),
     ),
+    app.ui.flash && h('p', { class: 'ok' }, app.ui.flash),
     missingNote(app.missing(), r.id),
     onNext && h('p', { class: 'ok' }, 'On the menu'),
     onNext && app.can.canEditMenu && servingsChoice(app, sel, r.name, onAction),
     h('h1', { class: 'recipe-name' }, r.name),
     h('p', { class: 'hint' },
       [`Serves ${r.servings}`, r.category, r.slowCooker && 'Slow cooker', lastHad(app.history.get(r.id))].filter(Boolean).join('. '), '.'),
+    r.sourceUrl && h('p', {}, h('a', { href: r.sourceUrl, target: '_blank', rel: 'noopener' }, 'See it on the website it came from')),
     keepAwake(app, onAction),
     recipeBody(app, r),
   );

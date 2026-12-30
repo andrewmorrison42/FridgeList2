@@ -206,6 +206,7 @@ export async function mount(root, { storage } = {}) {
       case 'plan':
         app.planRecipe(args[0], args[1]);
         break;
+      case 'shopMenu':   app.ui.shopMenu = args[0]; break;
       case 'moreIdeas':  app.ui.ideas = args[0]; break;
       case 'unplan':     app.unplanRecipe(args[0]); break;
       case 'cooked':     app.markCooked(args[0]); break;

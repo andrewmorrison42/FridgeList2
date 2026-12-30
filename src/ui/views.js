@@ -182,13 +182,14 @@ export function planView(app, { onAction }) {
       ],
 
       // Chosen meals sit above the search: below it, a category with dozens of
-      // recipes pushes them off the screen. One cooked before it was shopped
-      // for is marked on its recipe.
+      // recipes pushes them off the screen.
       toCook.length > 0 && h('h2', {}, 'For the next shop'),
       next.length === 0
         ? h('p', { class: 'empty' }, chosen.length === 0 ? 'Nothing on the door yet. Choose a few meals below.' : 'Nothing chosen for it yet.')
         : h('ul', { class: 'chosen' }, next.map((sel) => slip(sel,
-            sel.status === COOKED ? forHow(sel) : servingsChoice(app, sel, nameOf(sel), onAction), remove(sel)))),
+            sel.status === COOKED ? forHow(sel) : h('div', { class: 'under' },
+              servingsChoice(app, sel, nameOf(sel), onAction),
+              h('button', { class: 'quiet', onClick: () => onAction('cooked', sel.recipeId) }, 'Cooked')), remove(sel)))),
     ),
 
     h('h2', { class: 'add-meal' }, 'Add a meal'),
@@ -275,18 +276,19 @@ export function listView(app, { onAction }) {
             ? 'Nothing on it yet. Plan the week\'s meals, or add to the Wait list.'
             : 'Tap Have it on anything already in the house. Once shopping starts, things can be added but not taken off.'),
         ],
-    shopping && roster(app),
     shopping && shopperCard(app, { onAction }),
-    shopping && keepAwake(app, onAction),
-    shopping && visible.length > 0 && h('div', { class: 'tools' },
-      ticked > 0 || app.ui.hideDone
-        ? h('label', { class: 'check hide-done' },
-            h('input', { type: 'checkbox', checked: !!app.ui.hideDone, onChange: (e) => onAction('hideDone', e.target.checked) }),
-            hiding ? `Hide ticked (${ticked})` : 'Hide ticked')
-        : app.can.canGoBack ? h('button', { class: 'quiet', onClick: () => onAction('unlock') }, 'Back to planning')
-        : h('span', {}),
-      h('button', { onClick: () => onAction('print') }, 'Print'),
-    ),
+    // One line, then the list. What is pressed once a shop, if that, is folded away.
+    shopping && h('div', { class: 'shop-bar' },
+      roster(app) ?? h('span', {}),
+      h('button', { class: 'quiet fold', 'aria-expanded': String(!!app.ui.shopMenu), onClick: () => onAction('shopMenu', !app.ui.shopMenu) }, 'More')),
+    shopping && app.ui.shopMenu && h('div', { class: 'shop-menu' },
+      keepAwake(app, onAction),
+      (ticked > 0 || app.ui.hideDone) && h('label', { class: 'check hide-done' },
+        h('input', { type: 'checkbox', checked: !!app.ui.hideDone, onChange: (e) => onAction('hideDone', e.target.checked) }),
+        hiding ? `Hide ticked (${ticked})` : 'Hide ticked'),
+      h('div', { class: 'actions' },
+        visible.length > 0 && h('button', { onClick: () => onAction('print') }, 'Print'),
+        app.can.canGoBack && h('button', { onClick: () => onAction('unlock') }, 'Back to planning'))),
 
     app.ui.backError && h('p', { class: 'warn-text' }, app.ui.backError),
 
@@ -431,14 +433,21 @@ function lineFor(app, l) {
   const notes = asked.map((s) => s.note).filter(Boolean);
   // A meal the size line has named already is not named again.
   const rest = mealsOf(app, { sources: l.sources.filter((s) => !saysWhose(l, s)) });
+  const usual = meals.length > 0 && l.sources.some((s) => s.kind === 'staple');
+  const also = rest.length < meals.length ? 'Also for' : 'For';
+  // One line on the screen, so the names of the meals come last: they are what
+  // can be cut short, and Plan has them in full.
   const parts = [
-    rest.length > 0 && `${rest.length < meals.length ? 'Also for' : 'For'} ${rest.join(', ')}`,
-    asked.length > 0 && !asked.some((s) => s.text) && 'From the Wait list',
     l.sources.some((s) => s.kind === 'missed') && 'Missed last time',
-    ...notes,
-    meals.length > 0 && l.sources.some((s) => s.kind === 'staple') && 'Plus the usual amount',
+    asked.length > 0 && !asked.some((s) => s.text) && 'From the Wait list',
+    usual && 'The usual, and more',
+    rest.length > 0 && `${also} ${rest.length > 1 ? `${rest.length} meals: ` : ''}${rest.join(', ')}`,
   ].filter(Boolean);
-  return parts.length > 0 && h('span', { class: 'for' }, parts.join('. '));
+  // What someone wrote is never cut.
+  return [
+    notes.length > 0 && h('span', { class: 'for' }, notes.join('. ')),
+    parts.length > 0 && h('span', { class: 'for one-line', title: parts.join('. ') }, parts.join('. ')),
+  ];
 }
 
 /**
@@ -678,8 +687,7 @@ export function recipeView(app, r, { onAction }) {
     onNext && sel.servings !== r.servings && h('p', { class: 'hint' },
       `Shopping is for ${sel.servings}. The amounts here are for ${r.servings}.`),
     h('div', { class: 'actions' },
-      edit && on && h('button', { class: onNext ? '' : 'primary', onClick: () => onAction('cooked', r.id) }, 'Cooked'),
-      edit && !onNext && h('button', { class: on ? '' : 'primary',
+      edit && !onNext && h('button', { class: 'primary',
         onClick: () => { onAction('plan', r.id, r.servings); onAction('closeRecipe'); } }, on ? 'Add again' : 'Add to menu'),
       app.recipes.raw && h('button', { class: 'quiet', onClick: () => onAction('editRecipe', r.id) }, 'Edit'),
       h('button', { class: 'quiet', onClick: () => onAction('copyRecipe', r.id) }, 'Copy'),

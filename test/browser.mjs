@@ -157,6 +157,7 @@ const week = {
   },
   'a shop started too soon can go back to planning, until something is ticked': async () => {
     await p.page.locator('.phase', { hasText: 'Shopping, ' }).waitFor();
+    await p.button('More').tap();
     await p.button('Back to planning').tap();
     await p.planning();
     await p.button('Start shopping').tap();
@@ -210,10 +211,7 @@ const week = {
   },
   'a cooked meal is off the menu once the next shop is finished': async () => {
     await p.tab('Plan');
-    // Not shopped for yet, so it is marked on the recipe itself.
-    await p.page.locator('.chosen .meal-name').first().tap();
     await p.button('Cooked').tap();
-    await p.button('Close the recipe').tap();
     await p.page.locator('.meal.cooked').waitFor();
     await p.button('Start shopping').tap();
     await p.shopping();

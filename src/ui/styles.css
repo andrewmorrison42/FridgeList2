@@ -113,6 +113,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .door li { align-items: flex-start; gap: 10px; margin-bottom: 8px; padding: 4px 12px 8px; border: 0; border-radius: 2px; background: var(--slip); }
 .door li > button { align-self: center; }
 .door select.serves { margin-top: -10px; }
+.door .under { display: flex; align-items: center; gap: 18px; margin-top: -10px; }
+.door .under select.serves { margin-top: 0; }
+.door .under .quiet { min-height: 44px; padding-block: calc(6px + .42em) 4px; font-size: 16px; }
 .magnet { flex: none; width: 16px; height: 16px; margin-top: 15px; border-radius: 50%; background: var(--here); }
 
 .dept > .sign { position: sticky; top: var(--head); z-index: 3; padding: 0; }
@@ -230,6 +233,8 @@ li {
 .name, li strong { display: block; font-size: 20px; line-height: 25px; font-weight: 600; padding-top: .1em; overflow-wrap: break-word; }
 .name::first-letter { text-transform: uppercase; }
 .for { display: block; font-size: 15px; line-height: 19px; font-weight: 500; color: var(--quiet); }
+/* On the screen; paper has room for all of it. */
+@media screen { .one-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
 .qty { flex: none; font-size: 23px; line-height: 28px; font-weight: 800; padding-top: .2em; white-space: nowrap; }
 
 li > button { flex: none; white-space: nowrap; }
@@ -253,7 +258,15 @@ li.done .name { color: var(--got); text-decoration: line-through; text-decoratio
 li.done .qty, li.done .for, li.done .size { color: var(--got); }
 .pref { display: block; font-size: 15px; line-height: 19px; font-weight: 700; }
 
-.tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 12px; }
+.shop-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.shop-bar .roster { margin: 0; }
+.fold { flex: none; }
+.fold::after {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin: 0 3px .25em 9px;
+  border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; transform: rotate(45deg);
+}
+.fold[aria-expanded="true"]::after { margin-bottom: 0; transform: rotate(225deg); }
+.shop-menu { padding: 0 0 4px; }
 .shopper, .notice { margin: 4px 0 14px; padding: 14px; border: 3px solid var(--ink); border-radius: var(--corner); }
 .shopper > :first-child, .notice > :first-child { margin-top: 0; }
 .notice { margin-top: 28px; }

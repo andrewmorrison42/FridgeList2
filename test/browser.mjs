@@ -110,13 +110,25 @@ const week = {
     assert.ok(await top(p.page.locator('.chosen li')) < await top(p.page.getByLabel('Add a meal')), 'chosen above the search');
     await p.page.locator('.picker li .link').first().tap();
     await p.sees('Ingredients');
-    await p.button('Back to the menu').tap();
+    await p.button('Close the recipe').tap();
     await p.page.locator('.chosen .meal-name').first().tap();
     await p.sees('Ingredients');
     // Edit from here, and come back here.
     await p.button('Edit').tap();
     await p.button('Cancel').tap();
-    await p.button('Back to the menu').tap();
+    await p.button('Close the recipe').tap();
+    // The phone's Back button does what the cross does, and stays on the tab.
+    await p.page.locator('.chosen .meal-name').first().tap();
+    await p.sees('Ingredients');
+    await p.page.goBack();
+    await p.button('Close the recipe').waitFor({ state: 'detached' });
+    await p.page.getByLabel('Add a meal').waitFor();
+    // A tab closes it too, and Back afterwards does not bring it back.
+    await p.page.locator('.chosen .meal-name').first().tap();
+    await p.tab('List');
+    await p.page.goBack();
+    await p.page.getByLabel('Add a meal').waitFor();
+    assert.equal(await p.button('Close the recipe').count(), 0);
     assert.equal(await p.page.getByLabel('Category').inputValue(), 'Meat (Red)');
     await p.page.getByLabel('Category').selectOption('');
     if (process.env.SHOT) {
@@ -277,7 +289,7 @@ const week = {
     await p.page.locator('.editor').waitFor();
     assert.deepEqual(await faults(), [], 'the editor');
     await p.button('Cancel').tap();
-    await p.button('All recipes').tap();
+    await p.button('Close the recipe').tap();
     await p.button('Setup').tap();
     for (const block of ['Staples', 'Ingredient list']) await p.page.locator('summary', { hasText: block }).tap();
     assert.deepEqual(await faults(), [], 'Setup');

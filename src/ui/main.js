@@ -1,13 +1,14 @@
 // Mount point and router. Wires the store to the screen so that a merge always
 // reaches it — FR-SYNC-7, §11.1.
 
+import { editorView } from './editor.js';
 import { createApp } from './app.js';
 import { takeTurn } from './turn.js';
 import { local } from '../data/persist.js';
 import { h, clear } from './dom.js';
 import { look } from './look.js';
 import { statusBar, closeReport } from './status.js';
-import { planView, listView, waitListView, recipesView } from './views.js';
+import { planView, listView, waitListView, recipesView, recipeView } from './views.js';
 import { connectView, newPhoneCard, codeIn } from './connect.js';
 import {
   recipeToDraft, blankRow, rebaseDraft, moveItem, deleteRecipe, setFeature, setStaple, removeStaple, setIngredient,
@@ -61,8 +62,8 @@ const elsewhere = (useThisOne) => h('main', { class: 'failure' },
  * in, or to take over from another tab. Chiefly a half-written recipe.
  */
 const SCREEN = 'fridgelist.screen';
-function keepScreen({ tab, openRecipe, draft, importing }) {
-  try { sessionStorage.setItem(SCREEN, JSON.stringify({ tab, openRecipe, importing, draft: draft && { ...draft, saving: false } })); } catch { /* private window */ }
+function keepScreen({ tab, recipe, draft, importing }) {
+  try { sessionStorage.setItem(SCREEN, JSON.stringify({ tab, recipe, importing, draft: draft && { ...draft, saving: false } })); } catch { /* private window */ }
 }
 function keptScreen() {
   try {
@@ -178,22 +179,19 @@ export async function mount(root, { storage } = {}) {
         app.ui.backError = null;
         app.ui.flash = null;
         if (app.ui.tab !== args[0]) { app.ui.scrollTo = 0; app.ui.folds = {}; app.ui.autoFold = null; }
-        app.ui.peek = null; app.ui.tab = args[0];
-        location.hash = args[0];
+        // A tab closes an open recipe. Its step in the history becomes the
+        // tab's, so Back does not land on the recipe again.
+        if (app.ui.recipe && history.state?.recipe) history.replaceState(null, '', `#${args[0]}`);
+        else location.hash = args[0];
+        app.ui.recipe = null; app.ui.tab = args[0];
         break;
-      case 'peek':
-        // Into the recipe at its top; back to the same place among the choices.
-        if (args[0]) { app.ui.planScroll = window.scrollY; app.ui.scrollTo = 0; }
-        else app.ui.scrollTo = app.ui.planScroll ?? 0;
-        app.ui.peek = args[0];
-        break;
-
       case 'openRecipe':
-        // Into a recipe: its top. Back out: where the list was left.
-        if (args[0]) { app.ui.listScroll = window.scrollY; app.ui.scrollTo = 0; }
-        else app.ui.scrollTo = app.ui.listScroll ?? 0;
-        app.ui.openRecipe = args[0];
-        app.ui.flash = null;
+        showRecipe(args[0]);
+        break;
+      case 'closeRecipe':
+        // The same road as the phone's Back button, which then does the rest.
+        if (history.state?.recipe) { history.back(); return; }
+        hideRecipe();
         break;
       case 'plan':
         app.planRecipe(args[0], args[1]);
@@ -284,18 +282,13 @@ export async function mount(root, { storage } = {}) {
         break;
 
       // -- the recipe editor (editor.js) --
-      case 'editRecipe':
-        // The editor lives under Recipes. Opened from a look on Plan, it goes
-        // back there when it is done with.
-        app.ui.backToPlan = app.ui.tab === 'plan' ? args[0] : null;
-        if (app.ui.backToPlan) { app.ui.tab = location.hash = 'recipes'; app.ui.peek = null; }
-        app.ui.draft = recipeToDraft(app.recipes.raw, args[0]); app.ui.scrollTo = 0; break;
+      case 'editRecipe':  app.ui.draft = recipeToDraft(app.recipes.raw, args[0]); app.ui.scrollTo = 0; break;
       case 'newRecipe':
         app.ui.draft = recipeToDraft(app.recipes.raw, null);
         app.ui.draft.rows.push(blankRow(app.ui.draft));
         app.ui.scrollTo = 0; app.ui.focus = '.editor .field input';
         break;
-      case 'draftCancel': app.ui.draft = null; app.ui.scrollTo = 0; backToPlan(); break;
+      case 'draftCancel': app.ui.draft = null; app.ui.scrollTo = 0; break;
       case 'draftAddRow':
         app.ui.draft.rows.push(blankRow(app.ui.draft));
         app.ui.focus = '.ing-rows > :last-child .ing-name';   // ready to type into
@@ -316,9 +309,8 @@ export async function mount(root, { storage } = {}) {
         const out = await app.changeRecipes((current) => deleteRecipe(current, d.id));
         d.saving = false;
         if (out.error) { d.error = out.error; break; }
-        app.ui.draft = null; app.ui.openRecipe = null;
-        app.ui.scrollTo = app.ui.listScroll ?? 0;
-        if (app.ui.backToPlan) { app.ui.backToPlan = null; app.ui.tab = location.hash = 'plan'; app.ui.scrollTo = app.ui.planScroll ?? 0; }
+        app.ui.draft = null;
+        if (app.ui.recipe) return onAction('closeRecipe');
         break;
       }
 
@@ -420,22 +412,26 @@ export async function mount(root, { storage } = {}) {
         d.saving = false;
         if (out.conflict) d.conflict = true;
         else if (out.error) d.error = out.error;
-        else { app.ui.draft = null; app.ui.openRecipe = out.recipeId; }
+        else { app.ui.draft = null; showRecipe(out.recipeId); }
         app.ui.scrollTo = 0;
-        if (!app.ui.draft) backToPlan();
         break;
       }
     }
     render();
   };
 
-  /** After editing a recipe looked at from Plan: that look again. */
-  function backToPlan() {
-    const id = app.ui.backToPlan;
-    if (!id) return;
-    app.ui.backToPlan = app.ui.openRecipe = null;
-    app.ui.tab = location.hash = 'plan';
-    app.ui.peek = id;
+  /** Put a recipe over the tab that is showing, remembering the place under it. */
+  function showRecipe(id) {
+    if (!app.ui.recipe) app.ui.under = window.scrollY;
+    if (history.state?.recipe) history.replaceState({ recipe: id }, '');
+    else history.pushState({ recipe: id }, '');
+    app.ui.recipe = id;
+    app.ui.flash = null;
+    app.ui.scrollTo = 0;
+  }
+  function hideRecipe() {
+    app.ui.recipe = app.ui.flash = null;
+    app.ui.scrollTo = app.ui.under ?? 0;
   }
 
   /** A change to the shared settings or ingredient list. Returns whether it saved. */
@@ -489,8 +485,8 @@ export async function mount(root, { storage } = {}) {
     window.scrollTo(0, scroll);
     place?.();
     // A recipe on screen (being read or edited), or a shop under way.
-    app.wake.apply((app.ui.tab === 'recipes' && !!(app.ui.openRecipe || app.ui.draft))
-      || (app.ui.tab === 'plan' && !!app.ui.peek)
+    app.wake.apply(!!app.ui.recipe
+      || (app.ui.tab === 'recipes' && !!app.ui.draft)
       || (app.ui.tab === 'list' && app.shop.phase === 'open'));
     if (app.ui.focus) {
       root.querySelector(app.ui.focus)?.focus();
@@ -499,7 +495,11 @@ export async function mount(root, { storage } = {}) {
   }
 
   function draw() {
-    const view = VIEWS[app.ui.tab] ?? listView;
+    const tabView = VIEWS[app.ui.tab] ?? listView;
+    const open = app.ui.recipe && app.library.recipes.get(app.ui.recipe);
+    const view = !open ? tabView
+      : app.ui.draft?.id === open.id ? editorView
+      : (a, on) => recipeView(a, open, on);
     clear(root).append(
       statusBar(app, { onAction }),
       app.ui.confirmingClose
@@ -507,7 +507,7 @@ export async function mount(root, { storage } = {}) {
             h('div', { class: 'actions' },
               h('button', { class: 'primary', onClick: () => onAction('close') }, app.outstanding().length > 0 ? 'Finish anyway' : 'Finish shopping'),
               h('button', { onClick: () => onAction('cancelClose') }, 'Keep shopping')))
-        : h('main', {}, ['list', 'plan', 'wait'].includes(app.ui.tab) && newPhoneCard(app, { onAction }), view(app, { onAction })),
+        : h('main', {}, !open && ['list', 'plan', 'wait'].includes(app.ui.tab) && newPhoneCard(app, { onAction }), view(app, { onAction })),
       h('nav', {}, TABS.map(([id, label]) => h('button', {
         class: app.ui.tab === id ? 'on' : '', 'aria-current': app.ui.tab === id ? 'page' : null, onClick: () => onAction('tab', id),
       }, label))),
@@ -560,6 +560,14 @@ export async function mount(root, { storage } = {}) {
   // shortcut — shown in Setup, and the reason if none.
   app.checkFolder({ refresh: false }).then(background, () => {});
 
+  // The Back button, with a recipe open: close it. (The cross comes here too.)
+  history.scrollRestoration = 'manual';
+  window.addEventListener('popstate', (e) => {
+    const id = e.state?.recipe ?? null;
+    if (id === (app.ui.recipe ?? null)) return;
+    if (id) { app.ui.recipe = id; app.ui.scrollTo = 0; } else hideRecipe();
+    render();
+  });
   // The Back button. Tapping a tab changes the address too, and is done already.
   window.addEventListener('hashchange', () => {
     const tab = location.hash.slice(1) || 'list';

@@ -11,7 +11,7 @@ const book = JSON.parse(readFileSync(new URL('../data/starter-recipes.json', imp
 
 describe('the starter recipes', () => {
   it('leave out what says it came from a book, a website or somebody else', () => {
-    expect(book.recipes.length).toBeGreaterThan(600);
+    expect(book.recipes.length).toBeGreaterThan(500);
     expect(book.recipes.filter(isNoted).map((r) => r.name)).toEqual([]);
   });
 

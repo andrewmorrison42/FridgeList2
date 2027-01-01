@@ -264,7 +264,7 @@ const week = {
     await p.button('More ideas').tap();
     assert.equal(await p.page.locator('.picker li').count(), 20);
     await p.page.getByLabel('Category').selectOption('All, A to Z');
-    assert.ok(await p.page.locator('.picker li').count() > 600);
+    assert.ok(await p.page.locator('.picker li').count() > 500);
     await p.page.getByLabel('Category').selectOption('');
     for (let i = 0; i < 6; i++) await p.page.locator('.picker').getByRole('button', { name: /^Add / }).first().tap();
     await p.page.evaluate(() => scrollTo(0, 0));

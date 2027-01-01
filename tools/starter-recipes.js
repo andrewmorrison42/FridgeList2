@@ -15,11 +15,29 @@ import { CHANGES } from '../src/core/agreed-data.js';
 // A page reference, a book's name, or an address.
 const SAYS_SO = /\b(?:how to cook|cook now)\b.*\d|family cook ?book|cookbook|\bpg\.? ?\d|[–-] ?p ?\d{2,}|\(page \d+\)|https?:|www\./i;
 // Named after where they came from, or in its maker's words.
-const SOMEONE_ELSES = new Set(['jamie-oliver-kedgerie', 'kfc-secret-recipe', 'lactose-free-baked-cheesecake']);
+const SOMEONE_ELSES = new Set(['jamie-oliver-kedgerie', 'kfc-secret-recipe', 'lactose-free-baked-cheesecake', 'honey-joys']);
 
+// No note of it in the book, but the method was found word for word on the web.
+const FOUND = {
+  'ultimate-meatloaf': 'amazingribs.com',
+  'smoked-pulled-beef': 'amazingribs.com',
+  'meatballs-and-sauce': 'recipetineats.com',
+  'garlic-butter-chicken-thighs': 'thekitchn.com',
+  'baked-vegie-samosas': 'jamieoliver.com',
+  'comforting-sausage-bake': 'jamieoliver.com',
+  'massaman-curry': 'jamieoliver.com',
+  'beef-pot-roast': 'taste.com.au',
+  'golden-syrup-anzac-cheesecake': 'delicious.com.au',
+  'slow-cooker-sticky-cashew-nut-chicken': 'taste.com.au',
+  'italian-chocolate-cake': 'chelseawinter.co.nz',
+  'roasted-cauliflower-curry': 'mccormick.com.au',
+  'ham-and-sweet-potato-frittata': 'wellplated.com',
+  'baba-ganoush-roasted-eggplant-dip': 'cookeatshare.com',
+  'crispy-honey-chilli-beef': "Marion's Kitchen",
+};
 // Listed twice: the one kept is the fuller, or the first.
 const TWICE = new Set(['mexican-beef-risotto-2', 'pan-fried-pork-and-water-chestnut-dumplings-2', 'caramelised-onion-marmalade']);
-export const isNoted = (r) => !!r.sourceUrl || SOMEONE_ELSES.has(r.id)
+export const isNoted = (r) => !!r.sourceUrl || SOMEONE_ELSES.has(r.id) || r.id in FOUND
   || [r.name, r.notes, ...(r.method ?? [])].some((t) => SAYS_SO.test(String(t ?? '')));
 
 /**

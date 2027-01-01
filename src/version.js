@@ -4,5 +4,5 @@
 // Bump it in every change that ships, and keep package.json's "version" the
 // same (a test checks).
 
-export const VERSION = '0.18.0';
-export const RELEASED = '2026-12-31';
+export const VERSION = '0.19.0';
+export const RELEASED = '2027-01-01';

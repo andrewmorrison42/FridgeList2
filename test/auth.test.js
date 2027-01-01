@@ -95,4 +95,60 @@ describe('when Microsoft signs the phone out', () => {
     await phone().signIn();
     expect(went.searchParams.get('prompt')).toBe('select_account');
   });
+
+  const DAY = 86400000;
+  const signedIn = (ago, more = {}) => mem.set('fridgelist.auth', JSON.stringify({ refresh_token: 'r1', expiresAt: 0, account: 'a@b.test', signedInAt: Date.now() - ago, ...more }));
+  const comingBack = (query) => {
+    vi.stubGlobal('location', { href: `https://example.test/?${query}`, assign: () => {}, replace: (url) => { went = new URL(url); } });
+    vi.stubGlobal('history', { replaceState: () => {} });
+  };
+
+  it('renews a sign-in from half a day old, and refreshing does not make it look newer', async () => {
+    signedIn(3600000);
+    expect(phone().renewalDue).toBe(false);
+    signedIn(0.6 * DAY);
+    answer = granted;
+    const auth = phone();
+    await auth.getToken();
+    expect(auth.renewalDue).toBe(true);
+    signedIn(0.6 * DAY, { account: null });               // nobody to go back to without asking
+    expect(phone().renewalDue).toBe(false);
+  });
+
+  it('asks nothing of the person, and is done once they are back', async () => {
+    signedIn(DAY);
+    comingBack('code=again');
+    await phone().renew();
+    expect([went.searchParams.get('prompt'), went.searchParams.get('login_hint')]).toEqual(['none', 'a@b.test']);
+    expect(phone().renewalDue).toBe(false);                // tried: not again at once, whatever happens
+    answer = granted;
+    const auth = phone();
+    expect(await auth.completeSignIn()).toBe(true);
+    expect(auth.renewalDue).toBe(false);
+    expect(JSON.parse(mem.get('fridgelist.auth')).signedInAt).toBeGreaterThan(Date.now() - 5000);
+  });
+
+  it('leaves it to the button when Microsoft needs the person, and says nothing', async () => {
+    signedIn(DAY);
+    comingBack('error=login_required&error_description=AADSTS50058');
+    await phone().renew();
+    expect(await phone().completeSignIn()).toBe(false);
+    mem.set('fridgelist.renewal', JSON.stringify({ ...JSON.parse(mem.get('fridgelist.renewal')), at: 0 }));
+    expect(phone().renewalDue).toBe(false);
+    answer = granted;                                       // they press it
+    comingBack('code=x');
+    await phone().signIn();
+    await phone().completeSignIn();
+    signedIn(DAY);
+    expect(phone().renewalDue).toBe(true);
+  });
+
+  it('knows no signal from being signed out', async () => {
+    signedIn(DAY);
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    expect(await phone().reachable()).toBe(false);
+    vi.stubGlobal('fetch', async () => answer());
+    answer = refused('invalid_grant');
+    expect(await phone().reachable()).toBe(true);
+  });
 });

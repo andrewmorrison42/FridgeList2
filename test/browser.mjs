@@ -437,6 +437,7 @@ graph.file('dad', 'FridgeList/recipes-data.json', SEED);
 graph.share(graph.folder('dad', 'FridgeList'), 'mum');
 graph.shortcut('mum', 'FridgeList', graph.folder('dad', 'FridgeList'));
 const signedOut = new Set();                   // people whose sign-in Microsoft has ended
+const needsPerson = new Set();                 // people Microsoft wants to see for itself
 const signIns = [];                            // the sign-in pages asked for
 
 async function connectedPhone(person) {
@@ -448,6 +449,9 @@ async function connectedPhone(person) {
     const url = new URL(request.url());
     if (url.pathname.endsWith('/authorize')) {
       signIns.push(Object.fromEntries(url.searchParams));
+      if (needsPerson.has(person) && url.searchParams.get('prompt') === 'none') {
+        return route.fulfill({ status: 302, headers: { location: `${url.searchParams.get('redirect_uri')}?error=login_required&error_description=AADSTS50058` } });
+      }
       signedOut.delete(person);
       return route.fulfill({ status: 302, headers: { location: `${url.searchParams.get('redirect_uri')}?code=again` } });
     }
@@ -521,6 +525,40 @@ const sharing = {
     await dad.page.evaluate(() => { app.unplanRecipe('bushman-s-corned-beef'); app.unplanRecipe('corned-beef'); });
     await dad.context.close();
   },
+  'a day-old sign-in is renewed on opening, unless Microsoft needs the person': async () => {
+    const phone = await connectedPhone('mum');
+    const age = () => phone.page.evaluate(() => {
+      const t = JSON.parse(localStorage.getItem('fridgelist.auth'));
+      localStorage.setItem('fridgelist.auth', JSON.stringify({ ...t, expiresAt: 0, signedInAt: Date.now() - 86400000, account: 'mum@example.test' }));
+      localStorage.removeItem('fridgelist.renewal');
+    });
+    const fresh = () => phone.page.waitForFunction(() => Date.now() - (JSON.parse(localStorage.getItem('fridgelist.auth')).signedInAt ?? 0) < 60000);
+    await phone.page.goto(HOME);
+    await phone.planning();
+    await phone.tab('Plan');
+    // Ended by Microsoft overnight: put right with no tap, on the same screen.
+    await age();
+    signedOut.add('mum');
+    await phone.page.reload();
+    await fresh();
+    await phone.page.locator('.door').first().waitFor();
+    assert.equal(await phone.button('Sign in again').count(), 0);
+    assert.deepEqual(signIns.map((s) => s.prompt), ['none']);
+    // Microsoft wants to see them: tried once, then the button, which works.
+    await age();
+    signedOut.add('mum'); needsPerson.add('mum');
+    await phone.page.reload();
+    await phone.button('Sign in again').waitFor(SOON);
+    await phone.page.reload();
+    await phone.button('Sign in again').waitFor(SOON);
+    assert.equal(signIns.length, 2);
+    needsPerson.delete('mum');
+    await phone.button('Sign in again').tap();
+    await fresh();
+    assert.equal(signIns.at(-1).prompt, undefined);
+    signIns.length = 0;
+    await phone.context.close();
+  },
   'a shop started on one phone opens on the other, and ticks cross over': async () => {
     dad = await connectedPhone('dad');
     mum = await connectedPhone('mum');
@@ -591,6 +629,7 @@ const sharing = {
     await mum.ticked('matches', false);
   },
   'signed out by Microsoft, a phone says so, keeps working, and one tap puts it right': async () => {
+    signIns.length = 0;
     signedOut.add('mum');
     await mum.button('Sign in again').waitFor(SOON);
     await mum.tick('bin bags');

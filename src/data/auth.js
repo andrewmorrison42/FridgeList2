@@ -22,6 +22,13 @@ const SCOPES = 'openid profile Files.ReadWrite.All offline_access User.Read';
 // What a sign-in from before 0.7.0 was granted, and so what its refresh may ask for.
 const OLD_SCOPES = 'Files.ReadWrite offline_access User.Read';
 const KEY = 'fridgelist.auth';
+// Microsoft ends a sign-in after 24 hours. Renewed from half that, one made when
+// the app is opened lasts the shop that follows.
+const RENEW_AFTER_MS = 12 * 3600000;
+// The last time a renewal was tried, and whether Microsoft said it needs the
+// person. Kept on the phone: whatever goes wrong, it cannot go round in circles.
+const RENEWAL = 'fridgelist.renewal';
+const TRY_AGAIN_MS = 3600000;
 // Microsoft's ways of saying that only the person can put this right.
 const NEEDS_PERSON = ['invalid_grant', 'interaction_required', 'login_required', 'consent_required'];
 
@@ -32,6 +39,9 @@ const NEEDS_PERSON = ['invalid_grant', 'interaction_required', 'login_required',
 export class SignInNeeded extends Error {
   constructor() { super('Microsoft has signed this phone out'); }
 }
+
+const renewal = () => { try { return JSON.parse(localStorage.getItem(RENEWAL) ?? '{}'); } catch { return {}; } };
+const noteRenewal = (r) => { try { localStorage.setItem(RENEWAL, JSON.stringify(r)); return true; } catch { return false; } };
 
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
 const save = (t) => { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private window */ } };
@@ -81,9 +91,24 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
     // A refresh keeps asking for what was granted: asking for more than that
     // would fail until the person signs in again and agrees to it.
     tokens = { ...t, requested: body.scope ?? tokens?.requested ?? OLD_SCOPES, account: accountOf(t.id_token) ?? tokens?.account ?? null,
+      // Refreshing does not make a sign-in last longer; only signing in does.
+      signedInAt: body.grant_type === 'authorization_code' ? Date.now() : tokens?.signedInAt ?? null,
       expiresAt: Date.now() + (t.expires_in - 120) * 1000 };
     save(tokens);
     return tokens;
+  }
+
+  const refresh = () => (refreshing ??= exchange({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, scope: tokens.requested ?? OLD_SCOPES })
+    .finally(() => { refreshing = null; }));
+
+  async function leave(go, asking) {
+    const verifier = randomVerifier();
+    sessionStorage.setItem('fridgelist.pkce', verifier);
+    const params = new URLSearchParams({
+      client_id: clientId, response_type: 'code', redirect_uri: redirectUri,
+      scope: SCOPES, code_challenge: await challengeFor(verifier), code_challenge_method: 'S256', ...asking,
+    });
+    go(`${AUTHORITY}/authorize?${params}`);
   }
 
   return {
@@ -100,17 +125,34 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
      * usually at once, when signing in again to the same account.
      */
     async signIn() {
-      const verifier = randomVerifier();
-      sessionStorage.setItem('fridgelist.pkce', verifier);
-      const params = new URLSearchParams({
-        client_id: clientId, response_type: 'code', redirect_uri: redirectUri,
-        scope: SCOPES, code_challenge: await challengeFor(verifier), code_challenge_method: 'S256',
-        // The first time, always ask which account: a phone already signed in
-        // to one Microsoft account (a child's own, say) must be able to choose.
-        // After that, go back to the one chosen. Disconnecting forgets it.
-        ...(tokens?.account ? { login_hint: tokens.account } : { prompt: 'select_account' }),
-      });
-      location.assign(`${AUTHORITY}/authorize?${params}`);
+      // The first time, always ask which account: a phone already signed in
+      // to one Microsoft account (a child's own, say) must be able to choose.
+      // After that, go back to the one chosen. Disconnecting forgets it.
+      await leave((url) => location.assign(url), tokens?.account ? { login_hint: tokens.account } : { prompt: 'select_account' });
+    },
+
+    /** Has the sign-in run out, or gone far enough that it might before they are done? */
+    get renewalDue() {
+      if (!tokens?.refresh_token || !tokens.account) return false;
+      const last = renewal();
+      if (last.refused || Date.now() - (last.at ?? 0) < TRY_AGAIN_MS) return false;
+      return signedOut || Date.now() - (tokens.signedInAt ?? 0) > RENEW_AFTER_MS;
+    },
+
+    /** Is Microsoft answering? With no signal, leaving for it would strand them on an error page. */
+    async reachable() {
+      try { await refresh(); return true; } catch (err) { return err instanceof SignInNeeded; }
+    },
+
+    /**
+     * Sign in again without asking anything: there and straight back. If
+     * Microsoft needs the person it says so (prompt=none) rather than showing
+     * them a page, and the Sign in again button is there for when it matters.
+     */
+    async renew() {
+      if (!noteRenewal({ at: Date.now() })) return;      // cannot remember trying: do not start
+      sessionStorage.setItem('fridgelist.renewing', '1');
+      await leave((url) => location.replace(url), { login_hint: tokens.account, prompt: 'none' });
     },
 
     /**
@@ -121,6 +163,13 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
       const url = new URL(location.href);
       const code = url.searchParams.get('code');
       const error = url.searchParams.get('error_description') ?? url.searchParams.get('error');
+      const renewing = sessionStorage.getItem('fridgelist.renewing');
+      sessionStorage.removeItem('fridgelist.renewing');
+      if (renewing && error) {
+        history.replaceState({}, '', redirectUri);
+        if (NEEDS_PERSON.includes(url.searchParams.get('error'))) noteRenewal({ at: Date.now(), refused: true });
+        return false;                        // nobody asked for it, so nobody is told
+      }
       if (error) { history.replaceState({}, '', redirectUri); throw new Error(error); }
       if (!code) return false;
       const verifier = sessionStorage.getItem('fridgelist.pkce');
@@ -128,6 +177,7 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
       if (!verifier) throw new Error('sign-in could not be completed on this device');
       sessionStorage.removeItem('fridgelist.pkce');
       await exchange({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier, scope: SCOPES });
+      noteRenewal({});
       return true;
     },
 
@@ -139,9 +189,7 @@ export function createAuth({ clientId, redirectUri = location.origin + location.
       if (!tokens?.refresh_token) throw new Error('not signed in');
       if (Date.now() < (tokens.expiresAt ?? 0)) return tokens.access_token;
       if (signedOut) throw new SignInNeeded();
-      refreshing ??= exchange({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, scope: tokens.requested ?? OLD_SCOPES })
-        .finally(() => { refreshing = null; });
-      return (await refreshing).access_token;
+      return (await refresh()).access_token;
     },
 
     signOut() { tokens = null; forget(); },

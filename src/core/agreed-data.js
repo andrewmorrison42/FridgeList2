@@ -752,6 +752,17 @@ export const CHANGES = {
   ],
 };
 
+/** Settled on 1 Jan 2027, after the rest. The weights are to buy: a slice of salami as 10 g, of cheddar as 20 g. */
+export const DECIDED_LATER = '2027-01-01';
+export const LATER = {
+  pizza: [
+    { was: ['Salami', '10 g'], now: ['Salami', '100 g', '10 slices'] },
+  ],
+  'reuben-sandwich': [
+    { was: ['Cheese: Cheddar', '10 g', 'use 6 slices'], now: ['Cheese: Cheddar', '120 g', '6 slices'] },
+  ],
+};
+
 export const METHODS = {
   'sticky-chinese-pork': [
     'Combine pork, sugar, soy sauce, five spice and fish sauce in a medium bowl. Toss to coat.',

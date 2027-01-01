@@ -1306,7 +1306,9 @@
     },
     {
      "ingredientName": "Salami",
-     "quantity": 10
+     "quantity": "100",
+     "unit": "g",
+     "descriptor": "10 slices"
     },
     {
      "ingredientName": "Cheese: mozzarella",
@@ -17258,9 +17260,9 @@
     },
     {
      "ingredientName": "Cheese: Cheddar",
-     "quantity": "10",
+     "quantity": "120",
      "unit": "g",
-     "descriptor": "use 6 slices"
+     "descriptor": "6 slices"
     },
     {
      "ingredientName": "Corned beef",
@@ -45680,7 +45682,8 @@
   "shoppingServingsMode": "recipe",
   "shoppingServingsCount": 5,
   "agreed": [
-   "2026-12-27"
+   "2026-12-27",
+   "2027-01-01"
   ]
  },
  "meta": {

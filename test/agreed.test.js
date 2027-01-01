@@ -9,7 +9,7 @@ import { CHANGES, NEW_FOODS, NEW_RECIPES } from '../src/core/agreed-data.js';
 import { generate } from '../src/core/generate.js';
 import { createDevice } from '../src/core/events.js';
 
-const seed = JSON.parse(readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8'));
+const seed = JSON.parse(readFileSync(new URL('./fixtures/recipes-before.json', import.meta.url), 'utf8'));
 const recipe = (src, id) => src.recipes.find((r) => r.id === id);
 const lines = (src, id, name) => recipe(src, id).ingredients.filter((l) => l.ingredientName === name);
 const says = (l) => [l.displayUnit ? `${l.displayQty} ${l.displayUnit}` : String(l.quantity), Number(l.quantity), l.descriptor ?? ''];

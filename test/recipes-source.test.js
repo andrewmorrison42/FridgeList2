@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { createRecipeSource, createMemoryFiles, CONFLICT } from '../src/data/recipes.js';
 import { recipeToDraft } from '../src/core/recipes-format.js';
 
-const seedText = readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8');
+const seedText = readFileSync(new URL('./fixtures/recipes-before.json', import.meta.url), 'utf8');
 const PATH = '/FridgeList/recipes-data.json';
 const memCache = () => { const m = new Map(); return { get: async (k) => m.get(k), set: async (k, v) => { m.set(k, v); } }; };
 const recipe = (text, id) => JSON.parse(text).recipes.find((r) => r.id === id);

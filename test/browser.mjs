@@ -29,7 +29,7 @@ const server = createServer(async (req, res) => {
 await new Promise((resolve) => server.listen(0, 'localhost', resolve));
 
 const HOME = `http://localhost:${server.address().port}/`;
-const SEED = await readFile(new URL('data/recipes-data.reviewed.json', ROOT), 'utf8');
+const SEED = await readFile(new URL('test/fixtures/recipes-before.json', ROOT), 'utf8');
 const MEAL = 'Mushroom Risotto';
 
 const browser = await chromium.launch({ channel: 'chrome' });

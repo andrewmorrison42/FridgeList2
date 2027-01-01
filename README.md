@@ -199,8 +199,14 @@ The **Plan** tab prints the week's menu for the fridge, and the
 appears on the shopping list under *Wait list*.
 
 A device not connected to OneDrive keeps its own copy, started from the starter
-recipes in `data/recipes-data.reviewed.json`. That file is public, so it holds
-recipes and ingredients only — no trip history or cook dates.
+recipes in `data/starter-recipes.json`. That file is public, so it holds recipes
+and ingredients only — no trip history or cook dates — and none that say they
+came from a book, a website or somebody else. To make it again from a
+household's recipe file:
+
+```sh
+node tools/starter-recipes.js path/to/recipes-data.json
+```
 
 To check a recipe file the way the app reads it:
 
@@ -250,3 +256,17 @@ Four rules worth keeping as it grows:
   anywhere else is a decision no property test is watching.
 - **Every property is asserted under variation** (`test/harness.js`) — skewed
   clocks, shuffled delivery, compacted or not — never against a single run.
+
+## Sharing, and the licence
+
+The code is under the [MIT licence](LICENSE): use it, change it and pass it on,
+keeping the notice. The typeface in `src/ui/fonts` is Overpass, under its own
+licence (`OFL.txt`).
+
+The licence covers the code, not the recipes. The starter recipes were gathered
+by one family over many years and are here for cooking from. Those known to come
+from elsewhere have been left out; if one of yours has slipped through, open an
+issue and it will be removed.
+
+Whoever publishes the app cannot see what anyone keeps in it: a list goes from
+the phone to that household's own OneDrive, and nowhere else.

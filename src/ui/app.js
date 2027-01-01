@@ -25,7 +25,7 @@ import { applyDraft } from '../core/recipes-format.js';
 import { createWakeLock } from './wakelock.js';
 import { VERSION, RELEASED } from '../version.js';
 
-const SEED = 'data/recipes-data.reviewed.json';
+const SEED = 'data/starter-recipes.json';
 
 /** The recipe file this device uses: as set in Setup, or recipes-data.json in the folder. */
 export function recipesPath(config) {

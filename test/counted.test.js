@@ -16,7 +16,7 @@ import { draftFromImport } from '../src/core/web-import.js';
 import { recipeToText } from '../src/core/recipe-text.js';
 import { createDevice } from '../src/core/events.js';
 
-const seed = JSON.parse(readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8'));
+const seed = JSON.parse(readFileSync(new URL('./fixtures/recipes-before.json', import.meta.url), 'utf8'));
 const fresh = () => structuredClone(seed);
 const recipe = (src, id) => src.recipes.find((r) => r.id === id);
 const line = (src, id, name) => recipe(src, id).ingredients.find((l) => l.ingredientName === name);

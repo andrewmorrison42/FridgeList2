@@ -19,7 +19,7 @@ const SHELL = [
   './src/data/persist.js', './src/data/onedrive.js', './src/data/limit.js', './src/data/auth.js', './src/data/recipes.js',
   './src/version.js',
   // The starter recipes, for a device not yet connected to OneDrive.
-  './data/recipes-data.reviewed.json',
+  './data/starter-recipes.json',
 ];
 
 self.addEventListener('install', (e) => {

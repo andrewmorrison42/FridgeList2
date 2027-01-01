@@ -24,7 +24,7 @@ const isLine = (source, line, [name, amount, note = '', weight]) => line.ingredi
   && (weight === undefined || Number(line.quantity) === weight);
 
 /** A line for the file, from how it is written in agreed-data.js. */
-function lineFrom(source, [name, amount, note, weight], section) {
+export function lineFrom(source, [name, amount, note, weight], section) {
   const extra = { ...(section ? { section } : {}), ...(note ? { descriptor: note } : {}) };
   const [, qty, unit] = /^(.*?)(?: ([a-zA-Z]+))?$/.exec(amount);
   if (!MEASURE_ML[unit]) return { ingredientName: name, quantity: qty, unit: unit ?? 'qty', ...extra };

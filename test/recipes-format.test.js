@@ -8,7 +8,7 @@ import { importLibrary, recipeToDraft, applyDraft, blankRow, unitChoices } from 
 import { generate } from '../src/core/generate.js';
 import { createDevice } from '../src/core/events.js';
 
-const seed = JSON.parse(readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8'));
+const seed = JSON.parse(readFileSync(new URL('./fixtures/recipes-before.json', import.meta.url), 'utf8'));
 const fresh = () => structuredClone(seed);
 const recipe = (src, id) => src.recipes.find((r) => r.id === id);
 

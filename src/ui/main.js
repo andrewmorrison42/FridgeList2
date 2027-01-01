@@ -610,6 +610,39 @@ export async function mount(root, { storage } = {}) {
   // shortcut — shown in Setup, and the reason if none.
   app.checkFolder({ refresh: false }).then(background, () => {});
 
+  /**
+   * Opening the app, or coming back to it, is when to renew the sign-in: before
+   * a shop or an edit, and with nothing to interrupt. Not while a shop is on,
+   * not over anything they are reading or writing, and not once they have
+   * touched the screen.
+   */
+  let renewing = false;
+  async function renewSignIn() {
+    const { auth } = app;
+    const idle = () => document.visibilityState === 'visible' && app.shop.phase !== 'open' && !lost
+      && !app.ui.draft && !app.ui.recipe && !app.ui.importing && !app.ui.search && !typingIn();
+    if (renewing || !auth?.renewalDue || navigator.onLine === false || !idle()) return;
+    renewing = true;
+    let touched = false;
+    const touch = () => { touched = true; };
+    const since = Date.now();
+    window.addEventListener('pointerdown', touch, { passive: true });
+    window.addEventListener('keydown', touch);
+    try {
+      if (await auth.reachable() && !touched && idle() && Date.now() - since < 5000) {
+        keepScreen(app.ui);
+        await auth.renew();
+      }
+    } catch { keptScreen(); }                 // as it was; the button is still there
+    finally {
+      renewing = false;
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('keydown', touch);
+    }
+  }
+  renewSignIn();
+  document.addEventListener('visibilitychange', renewSignIn);
+
   // The Back button, with a recipe open: close it. (The cross comes here too.)
   history.scrollRestoration = 'manual';
   window.addEventListener('popstate', async (e) => {

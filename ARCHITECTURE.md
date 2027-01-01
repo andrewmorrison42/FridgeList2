@@ -193,6 +193,12 @@ Refresh is silent, but only for a day.
 > afterwards. The account is remembered (`login_hint`), so Microsoft usually
 > sends the person straight back. A phone is only called signed out when
 > Microsoft says so, never for want of signal.
+>
+> **Since 0.19.0** it is renewed when the app is opened, or come back to, once
+> it is 12 hours old: a trip to Microsoft and straight back (`prompt=none`),
+> only if Microsoft is answering, and never during a shop, over a recipe or an
+> edit, or after the screen has been touched. The button is for when Microsoft
+> needs the person, or the day runs out in the middle of something.
 
 Implemented directly in `src/data/auth.js` rather than with MSAL, which an
 earlier draft of this document specified. The flow is about seventy lines of a

@@ -1189,7 +1189,7 @@ state is ephemeral by design.
 
 Analysed 2026-09-13, in full, with the results in
 [`data/DATA-REVIEW.md`](data/DATA-REVIEW.md) and a corrected source at
-`data/recipes-data.reviewed.json`.
+`data/starter-recipes.json`.
 
 **Referential integrity is perfect**: 5,561 recipe ingredient lines across 638
 recipes reference 438 distinct ingredient names, and every one resolves against

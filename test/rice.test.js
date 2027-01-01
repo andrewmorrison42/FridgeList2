@@ -6,7 +6,7 @@ import { importLibrary, recipeToDraft, applyDraft, blankRow, isHeading } from '.
 import { planCorrections, applyCorrections, correctionText } from '../src/core/counted.js';
 import { IN_CUPS, NOT_RICE, SERVES } from '../src/core/rice.js';
 
-const seed = JSON.parse(readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8'));
+const seed = JSON.parse(readFileSync(new URL('./fixtures/recipes-before.json', import.meta.url), 'utf8'));
 const recipe = (src, id) => src.recipes.find((r) => r.id === id);
 const line = (src, id, name) => recipe(src, id).ingredients.find((l) => l.ingredientName === name);
 const plan = planCorrections(seed);

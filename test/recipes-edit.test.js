@@ -11,7 +11,7 @@ import {
   setIngredient, needsAttention, staplesOf, setStaple, removeStaple, setFeature, featureOn,
 } from '../src/core/recipes-format.js';
 
-const seed = JSON.parse(readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8'));
+const seed = JSON.parse(readFileSync(new URL('./fixtures/recipes-before.json', import.meta.url), 'utf8'));
 const fresh = () => structuredClone(seed);
 const recipe = (src, id) => src.recipes.find((r) => r.id === id);
 const others = (s, id) => JSON.stringify({ ...s, recipes: s.recipes.filter((r) => r.id !== id) });

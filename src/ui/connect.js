@@ -212,7 +212,7 @@ function correctionsSection(app, { onAction }) {
         h('ul', {}, agreed.map((e) => h('li', {}, `${e.recipe}: ${e.name} ${correctionText(e)}`)))),
     ],
     decided.length > 0 && [
-      h('p', { class: 'hint' }, `${decided.length} changes the household decided on after comparing the recipes with the recipe wiki and the old database.`),
+      h('p', { class: 'hint' }, `${decided.length} ${decided.length === 1 ? 'change' : 'changes'} the household has decided on.`),
       h('details', {},
         h('summary', {}, `See all ${decided.length}, recipe by recipe`),
         h('ul', {}, byRecipe(decided).map(([name, texts]) => h('li', {}, h('strong', {}, name), h('ul', {}, texts.map((t) => h('li', {}, t[0].toUpperCase() + t.slice(1)))))))),

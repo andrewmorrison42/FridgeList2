@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-13. **Source:** the household's `recipes-data.json`
 (638 recipes, 452 ingredients, 5,561 recipe ingredient lines).
-**Output:** [`recipes-data.reviewed.json`](recipes-data.reviewed.json).
+**Output:** `recipes-data.reviewed.json`, since replaced by [`starter-recipes.json`](starter-recipes.json).
 
 This review separates two things deliberately: **defects fixed**, where the
 correct value was unambiguous and the change cannot alter how any existing

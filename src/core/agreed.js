@@ -7,10 +7,14 @@
 
 import { findIngredient, parseMeasureQty, measureToShoppingQty, MEASURE_ML } from './recipes-format.js';
 import { applyCorrections } from './counted.js';
-import { DECIDED, NEW_FOODS, CHANGES, METHODS, NEW_RECIPES } from './agreed-data.js';
+import { DECIDED, NEW_FOODS, CHANGES, DECIDED_LATER, LATER, METHODS, NEW_RECIPES } from './agreed-data.js';
 
 const unitOf = (source, name) => findIngredient(source, name)?.shoppingUnit || 'qty';
-const isDone = (source) => (source.settings?.agreed ?? []).includes(DECIDED);
+const ROUNDS = [
+  { on: DECIDED, changes: CHANGES, foods: NEW_FOODS, recipes: NEW_RECIPES },
+  { on: DECIDED_LATER, changes: LATER, foods: [], recipes: [] },
+];
+const roundsLeft = (source) => ROUNDS.filter(({ on }) => !(source.settings?.agreed ?? []).includes(on));
 
 function amountOf(source, line) {
   if (line.displayUnit) return `${line.displayQty} ${line.displayUnit}`;
@@ -24,7 +28,7 @@ const isLine = (source, line, [name, amount, note = '', weight]) => line.ingredi
   && (weight === undefined || Number(line.quantity) === weight);
 
 /** A line for the file, from how it is written in agreed-data.js. */
-function lineFrom(source, [name, amount, note, weight], section) {
+export function lineFrom(source, [name, amount, note, weight], section) {
   const extra = { ...(section ? { section } : {}), ...(note ? { descriptor: note } : {}) };
   const [, qty, unit] = /^(.*?)(?: ([a-zA-Z]+))?$/.exec(amount);
   if (!MEASURE_ML[unit]) return { ingredientName: name, quantity: qty, unit: unit ?? 'qty', ...extra };
@@ -55,12 +59,17 @@ function textOf(c) {
  * `made` is one entry a change; `skipped` those whose line is not as it was.
  */
 function change(source) {
+  const all = roundsLeft(source).map((round) => changeIn(source, round));
+  return { made: all.flatMap((x) => x.made), skipped: all.flatMap((x) => x.skipped) };
+}
+
+function changeIn(source, { on, changes, foods, recipes }) {
   const made = [];
   const skipped = [];
   const byId = new Map((source.recipes ?? []).map((r) => [r.id, r]));
-  const known = Object.keys(CHANGES).filter((id) => byId.has(id));
+  const known = Object.keys(changes).filter((id) => byId.has(id));
   if (!known.length) return { made, skipped };
-  for (const food of NEW_FOODS) {
+  for (const food of foods) {
     if (findIngredient(source, food.name)) continue;
     const top = Math.max(0, ...source.ingredients.map((i) => Number(i.id)).filter(Number.isFinite));
     source.ingredients.push({ id: top + 1, ...food });
@@ -68,7 +77,7 @@ function change(source) {
   for (const id of known) {
     const r = byId.get(id);
     const lines = r.ingredients ?? (r.ingredients = []);
-    for (const c of CHANGES[id]) {
+    for (const c of changes[id]) {
       const done = () => made.push({ id, recipe: r.name, text: textOf(c) });
       const miss = (why) => skipped.push({ id, recipe: r.name, name: (c.now ?? c.was)?.[0] ?? 'the recipe', why });
       if (c.serves) {
@@ -99,18 +108,18 @@ function change(source) {
       }
     }
   }
-  for (const { beside, recipe, lines, method } of NEW_RECIPES) {
+  for (const { beside, recipe, lines, method } of recipes) {
     if (!byId.has(beside) || byId.has(recipe.id)) continue;
     source.recipes.push({ ...recipe, ingredients: lines.map((l) => lineFrom(source, l)), method: [...method] });
     made.push({ id: recipe.id, recipe: recipe.name, text: 'a new recipe, from the wiki page it shares' });
   }
-  if (made.length) source.settings = { ...source.settings, agreed: [...(source.settings?.agreed ?? []), DECIDED] };
+  if (made.length) source.settings = { ...source.settings, agreed: [...(source.settings?.agreed ?? []), on] };
   return { made, skipped };
 }
 
 /** What is still to do of what was decided: none once it has been done. */
 export function planAgreed(source) {
-  if (isDone(source)) return { made: [], skipped: [] };
+  if (!roundsLeft(source).length) return { made: [], skipped: [] };
   // After the earlier corrections, which it was agreed on top of.
   return change(structuredClone(applyCorrections(source).source));
 }
@@ -118,7 +127,7 @@ export function planAgreed(source) {
 /** Everything Setup's button does: the earlier corrections, those of the rest chosen by key, then what was decided. */
 export function correctAll(source, chosen = []) {
   const first = applyCorrections(source, chosen);
-  if (isDone(source)) return first;
+  if (!roundsLeft(source).length) return first;
   const next = first.unchanged ? structuredClone(source) : first.source;
   const { made, skipped } = change(next);
   if (!made.length) return first;

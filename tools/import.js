@@ -40,7 +40,7 @@ export function renderReport(report) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const src = process.argv[2] ?? 'data/recipes-data.reviewed.json';
+  const src = process.argv[2] ?? 'test/fixtures/recipes-before.json';
   const source = JSON.parse(readFileSync(src, 'utf8'));
   const { report } = importLibrary(source);
   delete report.counts.trips;

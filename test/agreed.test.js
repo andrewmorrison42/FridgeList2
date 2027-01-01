@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 import { importLibrary, recipeToDraft, applyDraft, findIngredient } from '../src/core/recipes-format.js';
 import { applyCorrections, planCorrections } from '../src/core/counted.js';
 import { planAgreed, correctAll } from '../src/core/agreed.js';
-import { CHANGES, NEW_FOODS, NEW_RECIPES } from '../src/core/agreed-data.js';
+import { CHANGES, LATER, DECIDED, DECIDED_LATER, NEW_FOODS, NEW_RECIPES } from '../src/core/agreed-data.js';
 import { generate } from '../src/core/generate.js';
 import { createDevice } from '../src/core/events.js';
 
-const seed = JSON.parse(readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8'));
+const seed = JSON.parse(readFileSync(new URL('./fixtures/recipes-before.json', import.meta.url), 'utf8'));
 const recipe = (src, id) => src.recipes.find((r) => r.id === id);
 const lines = (src, id, name) => recipe(src, id).ingredients.filter((l) => l.ingredientName === name);
 const says = (l) => [l.displayUnit ? `${l.displayQty} ${l.displayUnit}` : String(l.quantity), Number(l.quantity), l.descriptor ?? ''];
@@ -45,9 +45,22 @@ describe('what the household decided', () => {
     expect(correctAll(applyCorrections(seed).source).source).toEqual(done);
   });
 
+  it('offers what was settled later to a book that has had the rest', () => {
+    const had = structuredClone(done);
+    had.settings.agreed = [DECIDED];
+    Object.assign(lines(had, 'pizza', 'Salami')[0], { quantity: 10, unit: undefined, descriptor: undefined });
+    Object.assign(lines(had, 'reuben-sandwich', 'Cheese: Cheddar')[0], { quantity: '10', unit: 'g', descriptor: 'use 6 slices' });
+    expect(planAgreed(had).made.map((m) => m.text)).toEqual(['Salami 10 g → 100 g (10 slices)', 'Cheese: Cheddar 10 g (use 6 slices) → 120 g (6 slices)']);
+    const { source } = correctAll(had);
+    expect(source.settings.agreed).toEqual([DECIDED, DECIDED_LATER]);
+    expect(says(lines(source, 'pizza', 'Salami')[0])).toEqual(['100', 100, '10 slices']);
+    expect(says(lines(source, 'reuben-sandwich', 'Cheese: Cheddar')[0])).toEqual(['120', 120, '6 slices']);
+    expect(planAgreed(source).made).toEqual([]);
+  });
+
   it('leaves every other recipe alone, and the file it was given', () => {
     const before = JSON.stringify(seed);
-    const touched = new Set([...Object.keys(CHANGES), ...NEW_RECIPES.map((n) => n.recipe.id)]);
+    const touched = new Set([...Object.keys(CHANGES), ...Object.keys(LATER), ...NEW_RECIPES.map((n) => n.recipe.id)]);
     const earlier = applyCorrections(seed).source;
     for (const r of done.recipes) if (!touched.has(r.id)) expect(r).toEqual(recipe(earlier, r.id));
     expect(JSON.stringify(seed)).toBe(before);

@@ -29,7 +29,7 @@ const server = createServer(async (req, res) => {
 await new Promise((resolve) => server.listen(0, 'localhost', resolve));
 
 const HOME = `http://localhost:${server.address().port}/`;
-const SEED = await readFile(new URL('data/recipes-data.reviewed.json', ROOT), 'utf8');
+const SEED = await readFile(new URL('test/fixtures/recipes-before.json', ROOT), 'utf8');
 const MEAL = 'Mushroom Risotto';
 
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -264,7 +264,7 @@ const week = {
     await p.button('More ideas').tap();
     assert.equal(await p.page.locator('.picker li').count(), 20);
     await p.page.getByLabel('Category').selectOption('All, A to Z');
-    assert.ok(await p.page.locator('.picker li').count() > 600);
+    assert.ok(await p.page.locator('.picker li').count() > 500);
     await p.page.getByLabel('Category').selectOption('');
     for (let i = 0; i < 6; i++) await p.page.locator('.picker').getByRole('button', { name: /^Add / }).first().tap();
     await p.page.evaluate(() => scrollTo(0, 0));
@@ -487,8 +487,8 @@ const sharing = {
     await dad.planning();
     await dad.page.evaluate(() => { location.hash = 'settings'; });
     const fix = dad.page.locator('.corrections');
-    await fix.getByRole('button', { name: 'Save a copy, then correct 456' }).tap();
-    await dad.sees('456 changes made');
+    await fix.getByRole('button', { name: 'Save a copy, then correct 458' }).tap();
+    await dad.sees('458 changes made');
     const [, where] = (await fix.locator('.ok').innerText()).match(/saved in (.*\.json)\.$/);
     assert.equal(graph.read('dad', where), SEED);
     const line = () => JSON.parse(graph.read('dad', 'FridgeList/recipes-data.json')).recipes

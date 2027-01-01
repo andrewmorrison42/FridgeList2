@@ -6,7 +6,7 @@ import { parseImportPaste, parseIngredientText, suggestIngredients, matchNames, 
 import { applyDraft } from '../src/core/recipes-format.js';
 import { recipeToText, recipeToHtml } from '../src/core/recipe-text.js';
 
-const seed = JSON.parse(readFileSync(new URL('../data/recipes-data.reviewed.json', import.meta.url), 'utf8'));
+const seed = JSON.parse(readFileSync(new URL('./fixtures/recipes-before.json', import.meta.url), 'utf8'));
 
 describe('reading what was pasted', () => {
   it('takes the Grab Recipe bookmark\'s JSON as it is', () => {
